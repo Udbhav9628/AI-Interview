@@ -55,7 +55,7 @@ export default function Home() {
                   </p>
                 </div>
                 <div className="flex flex-col gap-2 min-[400px]:flex-row">
-                  <Link href="/voiceCall" passHref>
+                  <Link href="/onboardingFlow" passHref>
                     <Button size="lg" className="gap-1">
                       Start Practicing <ArrowRight className="h-4 w-4" />
                     </Button>

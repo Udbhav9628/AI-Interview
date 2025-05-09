@@ -1,141 +1,97 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
+import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Mic, MicOff, Phone, Volume2, VolumeX, MessageSquare } from "lucide-react"
+import { formatTime } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
-import { Mic, MicOff, Phone, PhoneOff, User } from "lucide-react"
-import { useMobile } from "@/hooks/use-mobile-client"
 
-type CallStatus = "idle" | "ringing" | "connected" | "ended"
+interface VoiceCallInterfaceProps {
+  status: "connecting" | "connected" | "ended"
+  isMuted: boolean
+  elapsedTime: number
+  onToggleMute: () => void
+  onEndCall: () => void
+  onToggleTranscription: () => void
+}
 
-export default function VoiceCallInterface() {
-  const [callStatus, setCallStatus] = useState<CallStatus>("idle")
-  const [isMuted, setIsMuted] = useState(false)
-  const [callDuration, setCallDuration] = useState(0)
-  const [contact, setContact] = useState({
-    name: "Jane Smith",
-    avatar: "/placeholder.svg?height=100&width=100",
-  })
-  const isMobile = useMobile()
-
-  // Handle call timer when connected
-  useEffect(() => {
-    let interval: NodeJS.Timeout
-
-    if (callStatus === "connected") {
-      interval = setInterval(() => {
-        setCallDuration((prev) => prev + 1)
-      }, 1000)
-    } else {
-      setCallDuration(0)
-    }
-
-    return () => {
-      if (interval) clearInterval(interval)
-    }
-  }, [callStatus])
-
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60)
-    const secs = seconds % 60
-    return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`
-  }
-
-  const handleCall = () => {
-    if (callStatus === "idle") {
-      setCallStatus("ringing")
-      // Simulate call being answered after 2 seconds
-      setTimeout(() => {
-        setCallStatus("connected")
-      }, 2000)
-    } else {
-      setCallStatus("ended")
-      setTimeout(() => {
-        setCallStatus("idle")
-      }, 1500)
-    }
-  }
-
-  const toggleMute = () => {
-    setIsMuted(!isMuted)
-  }
-
-  const getStatusColor = () => {
-    switch (callStatus) {
-      case "ringing":
-        return "bg-yellow-500"
-      case "connected":
-        return "bg-green-500"
-      case "ended":
-        return "bg-red-500"
-      default:
-        return "bg-gray-400"
-    }
-  }
-
-  const getStatusText = () => {
-    switch (callStatus) {
-      case "ringing":
-        return "Calling..."
-      case "connected":
-        return `Connected (${formatTime(callDuration)})`
-      case "ended":
-        return "Call ended"
-      default:
-        return "Ready to call"
-    }
-  }
+export default function VoiceCallInterface({
+  status,
+  isMuted,
+  elapsedTime,
+  onToggleMute,
+  onEndCall,
+  onToggleTranscription,
+}: VoiceCallInterfaceProps) {
+  const [isVolumeOn, setIsVolumeOn] = useState(true)
 
   return (
-    <Card className="h-full flex flex-col border-gray-200 dark:border-gray-800 shadow-md">
-      <CardHeader className="pb-2">
-        <CardTitle className="flex justify-between items-center">
-          <span>Voice Call</span>
-          <Badge variant="outline" className={`${getStatusColor()} text-white`}>
-            {getStatusText()}
-          </Badge>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="flex-1 flex flex-col justify-between">
-        <div className="flex flex-col items-center justify-center flex-1">
-          <Avatar className="h-32 w-32 mb-4">
-            <AvatarImage src={contact.avatar || "/placeholder.svg"} alt={contact.name} />
-            <AvatarFallback>
-              <User size={64} />
-            </AvatarFallback>
-          </Avatar>
-          <h2 className="text-2xl font-bold mb-2">{contact.name}</h2>
+    <Card className="w-full max-w-2xl mx-auto mt-20 bg-gray-800/50 backdrop-blur-md border-gray-700 shadow-xl rounded-xl overflow-hidden">
+      <CardContent className="p-8">
+        <div className="flex flex-col items-center justify-center space-y-8">
+          <div className="relative">
+            <Avatar className="w-40 h-40 border-4 border-gray-700">
+              <AvatarImage src="/placeholder.svg?height=160&width=160" alt="Interviewer" />
+              <AvatarFallback className="bg-gray-700 text-3xl">TI</AvatarFallback>
+            </Avatar>
+            <div
+              className={`absolute bottom-2 right-2 w-6 h-6 rounded-full ${status === "connected" ? "bg-green-500" : status === "connecting" ? "bg-yellow-500" : "bg-red-500"} border-2 border-gray-800`}
+            ></div>
+          </div>
 
-          {callStatus === "ringing" && (
-            <div className="flex space-x-2 items-center mt-4">
-              <span className="animate-pulse h-3 w-3 rounded-full bg-yellow-500"></span>
-              <span className="animate-pulse h-3 w-3 rounded-full bg-yellow-500 animation-delay-200"></span>
-              <span className="animate-pulse h-3 w-3 rounded-full bg-yellow-500 animation-delay-400"></span>
+          <div className="text-center space-y-2">
+            <h2 className="text-2xl font-bold">Tech Interviewer</h2>
+            <div
+              className={`text-lg font-medium ${status === "connected" ? "text-green-400" : status === "connecting" ? "text-yellow-400" : "text-red-400"
+                }`}
+            >
+              {status === "connected" ? "Connected" : status === "connecting" ? "Connecting..." : "Call Ended"}
             </div>
-          )}
-        </div>
 
-        <div className="flex justify-center space-x-4 mt-6">
-          {callStatus === "connected" && (
+            {status !== "ended" && <div className="text-gray-400 mt-2">{formatTime(elapsedTime)}</div>}
+          </div>
+
+          <div className="flex items-center justify-center space-x-6 mt-8">
             <Button
-              variant={isMuted ? "destructive" : "outline"}
+              variant="outline"
               size="icon"
-              className="rounded-full h-14 w-14"
-              onClick={toggleMute}
+              className={`w-14 h-14 rounded-full ${isMuted ? "bg-red-500/20 text-red-400 border-red-500/50" : "bg-gray-700/50 border-gray-600"}`}
+              onClick={onToggleMute}
+              disabled={status === "ended"}
             >
               {isMuted ? <MicOff size={24} /> : <Mic size={24} />}
             </Button>
-          )}
+
+            <Button
+              variant="destructive"
+              size="icon"
+              className="w-14 h-14 rounded-full bg-gray-700/50 hover:bg-red-500/20"
+              onClick={onEndCall}
+              disabled={status === "ended"}
+            >
+              <Phone size={24} className="rotate-135" />
+            </Button>
+
+            {/* <Button
+              variant="outline"
+              size="icon"
+              className="w-14 h-14 rounded-full bg-gray-700/50 border-gray-600"
+              onClick={() => setIsVolumeOn(!isVolumeOn)}
+              disabled={status === "ended"}
+            >
+              {isVolumeOn ? <Volume2 size={24} /> : <VolumeX size={24} />}
+            </Button> */}
+          </div>
 
           <Button
-            variant={callStatus === "idle" || callStatus === "ended" ? "default" : "destructive"}
-            size="icon"
-            className="rounded-full h-14 w-14"
-            onClick={handleCall}
+            variant="outline"
+            className="mt-6 bg-gray-700/50 border-gray-600 hover:bg-gray-600"
+            onClick={onToggleTranscription}
+            disabled={status === "ended"}
           >
-            {callStatus === "idle" || callStatus === "ended" ? <Phone size={24} /> : <PhoneOff size={24} />}
+            <MessageSquare className="mr-2 h-4 w-4" />
+            Show Transcription
           </Button>
         </div>
       </CardContent>
