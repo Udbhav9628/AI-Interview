@@ -1,10 +1,11 @@
 "use client"
 
-import { useState } from "react"
+// import { useState } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Mic, MicOff, Phone, Volume2, VolumeX, MessageSquare } from "lucide-react"
+import { Mic, MicOff, Phone, MessageSquare } from "lucide-react"
 import { formatTime } from "@/lib/utils"
+import InterviewerAvatar from "../public/InterviewerAvatar.png";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 
 interface VoiceCallInterfaceProps {
@@ -24,7 +25,6 @@ export default function VoiceCallInterface({
   onEndCall,
   onToggleTranscription,
 }: VoiceCallInterfaceProps) {
-  const [isVolumeOn, setIsVolumeOn] = useState(true)
 
   return (
     <Card className="w-full max-w-2xl mx-auto mt-20 bg-gray-800/50 backdrop-blur-md border-gray-700 shadow-xl rounded-xl overflow-hidden">
@@ -32,7 +32,12 @@ export default function VoiceCallInterface({
         <div className="flex flex-col items-center justify-center space-y-8">
           <div className="relative">
             <Avatar className="w-40 h-40 border-4 border-gray-700">
-              <AvatarImage src="/placeholder.svg?height=160&width=160" alt="Interviewer" />
+              <AvatarImage
+                src={InterviewerAvatar.src}
+                alt="Interviewer"
+                style={{ objectFit: "cover", objectPosition: "center" }}
+                className="w-full h-full"
+              />
               <AvatarFallback className="bg-gray-700 text-3xl">TI</AvatarFallback>
             </Avatar>
             <div
@@ -72,16 +77,6 @@ export default function VoiceCallInterface({
             >
               <Phone size={24} className="rotate-135" />
             </Button>
-
-            {/* <Button
-              variant="outline"
-              size="icon"
-              className="w-14 h-14 rounded-full bg-gray-700/50 border-gray-600"
-              onClick={() => setIsVolumeOn(!isVolumeOn)}
-              disabled={status === "ended"}
-            >
-              {isVolumeOn ? <Volume2 size={24} /> : <VolumeX size={24} />}
-            </Button> */}
           </div>
 
           <Button
