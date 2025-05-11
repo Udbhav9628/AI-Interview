@@ -1,13 +1,22 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import VoiceCallInterface from "@/components/voice-call-interface"
 import TranscriptionPanel from "@/components/transcription-panel"
 import VoiceWidget from "@/components/voice-widget"
 import CodeInputModal from "@/components/code-input-modal"
+import { useSession } from "next-auth/react"
+import { useRouter } from "next/navigation"
+import { openingPrompt } from "@/lib/prompts"
 
 export default function Home() {
+    const router = useRouter()
+    const { data: session, status } = useSession()
+
     const [callStatus, setCallStatus] = useState<"connecting" | "connected" | "ended">("connecting")
+
+    const hasStarted = useRef(false);
+
     const [isMuted, setIsMuted] = useState(false)
     const [elapsedTime, setElapsedTime] = useState(0)
     const [isCodeModalOpen, setIsCodeModalOpen] = useState(false)
@@ -17,6 +26,9 @@ export default function Home() {
     const [audioUrl, setAudioUrl] = useState("");
     const [loading, setLoading] = useState(false);
 
+    const [userData, setUserData] = useState(null)
+
+    //Chat Messages
     const [messages, setMessages] = useState<
         Array<{
             id: string
@@ -65,39 +77,31 @@ export default function Home() {
         setIsCodeModalOpen(false)
     }
 
-    const startInterview = async () => {
-        setLoading(true);
+    const callOpenAIEdge = async (prompt: any[]) => {
+        setLoading(true)
         try {
-            const prompt = [
-                {
-                    role: "system",
-                    content: "You are a technical interviewer assessing a candidate.",
-                },
-                {
-                    role: "user",
-                    content: "Ask me a React.js interview question.",
-                },
-            ];
-
-            const res = await fetch("/api/interview", {
+            const res = await fetch("/api/openai-edge", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ prompt }),
-            });
-
-            if (!res.ok) throw new Error("API Error");
-
-            const data = await res.json();
-            setText(data.text);
-            setAudioUrl(data.audioUrl);
-
+            })
+            if (!res.ok) throw new Error("API Error")
+            const data = await res.json()
+            setText(data.text)
+            setAudioUrl(data.audioUrl)
         } catch (error) {
-            console.error("Interview error:", error);
-            alert("Something went wrong.");
+            alert("Something went wrong.")
         } finally {
-            setLoading(false);
+            setLoading(false)
         }
-    };
+    }
+
+    useEffect(() => {
+        if (audioUrl) {
+            const audio = new Audio(audioUrl);
+            audio.play();
+        }
+    }, [audioUrl]);
 
     // Simulate connecting to call
     useEffect(() => {
@@ -122,6 +126,35 @@ export default function Home() {
             if (interval) clearInterval(interval)
         }
     }, [callStatus])
+
+    useEffect(() => {
+        if (status === "loading") return
+        if (!session) {
+            router.replace("/onboardingFlow")
+        }
+    }, [session, status, router])
+
+    const startInterview = async () => {
+        console.log("this is session =", session)
+        if (session?.user?.id) {
+            try {
+                const res = await fetch(`/api/save-user?googleId=${session?.user?.id}`);
+                const data = await res.json();
+                setUserData(data)
+                callOpenAIEdge(openingPrompt(data.technology))
+            } catch (_) {
+                alert("Failed to fetch user data. Redirecting to home page.");
+                router.replace("/");
+            }
+        }
+    }
+
+    useEffect(() => {
+        if (!hasStarted.current) {
+            hasStarted.current = true;
+            // startInterview();
+        }
+    }, []);
 
     return (
         <main className="min-h-screen bg-gradient-to-br from-gray-950 to-gray-950 text-gray-100">

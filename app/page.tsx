@@ -6,8 +6,11 @@ import TestimonialCard from "@/components/testimonial-card"
 import FeatureCard from "@/components/feature-card"
 import PricingCard from "@/components/pricing-card"
 import FaqAccordion from "@/components/faq-accordion"
+import { getServerSession } from "next-auth"
+import { authOptions } from "./api/auth/[...nextauth]/route"
 
-export default function Home() {
+export default async function Home() {
+  const session = await getServerSession(authOptions);
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -55,7 +58,7 @@ export default function Home() {
                   </p>
                 </div>
                 <div className="flex flex-col gap-2 min-[400px]:flex-row">
-                  <Link href="/onboardingFlow" passHref>
+                  <Link href={session ? "/voiceCall" : "/onboardingFlow"} passHref>
                     <Button size="lg" className="gap-1">
                       Start Practicing <ArrowRight className="h-4 w-4" />
                     </Button>

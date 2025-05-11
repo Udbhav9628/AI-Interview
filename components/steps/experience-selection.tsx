@@ -9,7 +9,7 @@ interface ExperienceSelectionProps {
   experienceLevel: string
   setUserData: React.Dispatch<
     React.SetStateAction<{
-      technologies: string[]
+      technologies: string
       experienceLevel: string
     }>
   >
@@ -59,9 +59,8 @@ export default function ExperienceSelection({ experienceLevel, setUserData }: Ex
         {experienceLevels.map((level) => (
           <div
             key={level.id}
-            className={`flex items-center space-x-3 border-2 rounded-lg p-4 transition-all ${
-              experienceLevel === level.id ? "border-black" : "border-gray-200 hover:border-gray-300"
-            }`}
+            className={`flex items-center space-x-3 border-2 rounded-lg p-4 transition-all ${experienceLevel === level.id ? "border-black" : "border-gray-200 hover:border-gray-300"
+              }`}
           >
             <RadioGroupItem value={level.id} id={level.id} className="border-gray-400 text-black" />
             <div className="grid gap-1">
