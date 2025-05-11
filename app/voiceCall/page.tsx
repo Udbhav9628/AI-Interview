@@ -1,6 +1,14 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
+
+// Declare SpeechRecognition type globally
+declare global {
+    interface Window {
+        webkitSpeechRecognition: any;
+    }
+    type SpeechRecognition = typeof window.webkitSpeechRecognition;
+}
 import VoiceCallInterface from "@/components/voice-call-interface"
 import TranscriptionPanel from "@/components/transcription-panel"
 import VoiceWidget from "@/components/voice-widget"
@@ -22,11 +30,13 @@ export default function Home() {
     const [isCodeModalOpen, setIsCodeModalOpen] = useState(false)
     const [showTranscription, setShowTranscription] = useState(false)
 
-    const [text, setText] = useState("");
     const [audioUrl, setAudioUrl] = useState("");
-    const [loading, setLoading] = useState(false);
+    const [isListening, setIsListening] = useState(false);
+    const [aiTextResponse, setAiTextResponse] = useState("");
+    const [userTextResponse, setUserTextResponse] = useState("")
+    const [recognitionInstance, setRecognitionInstance] = useState<SpeechRecognition | null>(null);
 
-    const [userData, setUserData] = useState(null)
+    // const [userData, setUserData] = useState(null)
 
     //Chat Messages
     const [messages, setMessages] = useState<
@@ -78,7 +88,6 @@ export default function Home() {
     }
 
     const callOpenAIEdge = async (prompt: any[]) => {
-        setLoading(true)
         try {
             const res = await fetch("/api/openai-edge", {
                 method: "POST",
@@ -87,32 +96,91 @@ export default function Home() {
             })
             if (!res.ok) throw new Error("API Error")
             const data = await res.json()
-            setText(data.text)
+            setAiTextResponse(data.text)
             setAudioUrl(data.audioUrl)
         } catch (error) {
             alert("Something went wrong.")
-        } finally {
-            setLoading(false)
         }
     }
+
+    const startInterview = async () => {
+        if (session?.user?.id) {
+            try {
+                const res = await fetch(`/api/save-user?googleId=${session?.user?.id}`);
+                const data = await res.json();
+                // setUserData(data)
+                await callOpenAIEdge(openingPrompt(data.technology))
+                setCallStatus("connected");
+            } catch (_) {
+                alert("Failed to fetch user data. Redirecting to home page.");
+                router.replace("/");
+            }
+        }
+    }
+
+    const startListening = () => {
+        setUserTextResponse("");
+        if (isListening) {
+            if (recognitionInstance) {
+                recognitionInstance.stop();
+                setRecognitionInstance(null);
+            }
+            setIsListening(false);
+            return;
+        } else {
+            setIsListening(true);
+        }
+
+        if (!("webkitSpeechRecognition" in window)) {
+            alert("Your browser does not support Speech Recognition., Kindly use Chrome");
+            return;
+        }
+
+        const recognition = new window.webkitSpeechRecognition();
+        recognition.lang = "en-US";
+        recognition.continuous = true;
+        recognition.interimResults = true;
+
+        recognition.onstart = () => {
+            setIsListening(true);
+        };
+
+        recognition.onresult = (event: any) => {
+            let finalTranscript = "";
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                const transcript = event.results[i][0].transcript;
+                if (event.results[i].isFinal) {
+                    finalTranscript += transcript + " ";
+                }
+            }
+            setUserTextResponse((prevText) => prevText + finalTranscript);
+            console.log("Result:", finalTranscript);
+        };
+
+        recognition.onerror = (event: any) => {
+            alert(`Speech recognition error: ${event.error}`)
+        };
+
+        recognition.onend = () => {
+            setIsListening(false);
+        };
+
+        recognition.start();
+        setRecognitionInstance(recognition);
+    };
 
     useEffect(() => {
         if (audioUrl) {
             const audio = new Audio(audioUrl);
             audio.play();
+            audio.addEventListener("ended", startListening);
+            return () => {
+                audio.removeEventListener("ended", startListening);
+                audio.pause();
+            };
         }
     }, [audioUrl]);
 
-    // Simulate connecting to call
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            setCallStatus("connected")
-        }, 2000)
-
-        return () => clearTimeout(timer)
-    }, [])
-
-    // Call timer
     useEffect(() => {
         let interval: NodeJS.Timeout
 
@@ -134,25 +202,10 @@ export default function Home() {
         }
     }, [session, status, router])
 
-    const startInterview = async () => {
-        console.log("this is session =", session)
-        if (session?.user?.id) {
-            try {
-                const res = await fetch(`/api/save-user?googleId=${session?.user?.id}`);
-                const data = await res.json();
-                setUserData(data)
-                callOpenAIEdge(openingPrompt(data.technology))
-            } catch (_) {
-                alert("Failed to fetch user data. Redirecting to home page.");
-                router.replace("/");
-            }
-        }
-    }
-
     useEffect(() => {
         if (!hasStarted.current) {
             hasStarted.current = true;
-            // startInterview();
+            startInterview();
         }
     }, []);
 

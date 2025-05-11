@@ -4,6 +4,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Mic, MicOff, Phone, MessageSquare } from "lucide-react"
 import { formatTime } from "@/lib/utils"
+import InterviewerAvatar from "../public/InterviewerAvatar.png";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 
 interface VoiceWidgetProps {
@@ -28,16 +29,20 @@ export default function VoiceWidget({
       <CardContent className="p-4">
         <div className="flex items-center space-x-3">
           <Avatar className="w-12 h-12 border-2 border-gray-700">
-            <AvatarImage src="/placeholder.svg?height=48&width=48" alt="Interviewer" />
+            <AvatarImage
+              src={InterviewerAvatar.src}
+              alt="Interviewer"
+              style={{ objectFit: "cover", objectPosition: "center" }}
+              className="w-full h-full"
+            />
             <AvatarFallback className="bg-gray-700 text-sm">TI</AvatarFallback>
           </Avatar>
 
           <div className="flex-1 min-w-0">
             <div className="text-sm font-medium truncate">Tech Interviewer</div>
             <div
-              className={`text-xs ${
-                status === "connected" ? "text-green-400" : status === "connecting" ? "text-yellow-400" : "text-red-400"
-              }`}
+              className={`text-xs ${status === "connected" ? "text-green-400" : status === "connecting" ? "text-yellow-400" : "text-red-400"
+                }`}
             >
               {status === "connected"
                 ? `Connected · ${formatTime(elapsedTime)}`
