@@ -1,4 +1,4 @@
-export const config = { runtime: "edge" };
+export const config = { runtime: "edge" }; // might need to remove
 
 import OpenAI from "openai";
 
@@ -10,11 +10,7 @@ const instructions =
   "Pacing: Natural and deliberate, with pauses that allow the candidate time to absorb complex concepts.\n\n" +
   "Delivery: Articulate and precise, emphasizing key technical details and terms as if conducting an in-person interview.";
 
-export default async function handler(req: Request) {
-  if (req.method !== "POST") {
-    return new Response(null, { status: 405, headers: { Allow: "POST" } });
-  }
-
+export async function POST(req: Request) {
   let body;
   try {
     body = await req.json();
@@ -54,23 +50,15 @@ export default async function handler(req: Request) {
       instructions,
     });
 
-    // Some APIs return an audio URL, others return a buffer
-    let audioUrl;
-    if (tts.url) {
-      audioUrl = tts.url;
-    } else if (tts.arrayBuffer) {
-      const buffer = await tts.arrayBuffer();
-      const blob = new Blob([buffer], { type: "audio/mpeg" });
-      audioUrl = URL.createObjectURL(blob);
-    }
+    const buffer = await tts.arrayBuffer();
+    const base64Audio = Buffer.from(buffer).toString("base64");
+    const audioUrl = `data:audio/mpeg;base64,${base64Audio}`;
 
-    // 3️⃣ Return both text and audio URL for frontend
     return new Response(JSON.stringify({ text, audioUrl }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });
   } catch (error) {
-    console.error("Interview API error:", error);
     return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
       headers: { "Content-Type": "application/json" },

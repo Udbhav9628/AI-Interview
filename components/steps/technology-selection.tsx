@@ -4,10 +4,10 @@ import type React from "react"
 import { Check } from "lucide-react"
 
 interface TechnologySelectionProps {
-  selectedTechnologies: string[]
+  selectedTechnologies: string
   setUserData: React.Dispatch<
     React.SetStateAction<{
-      technologies: string[]
+      technologies: string
       experienceLevel: string
     }>
   >
@@ -29,15 +29,11 @@ export default function TechnologySelection({ selectedTechnologies, setUserData 
     { id: "kotlin", name: "Kotlin", icon: "KT" },
   ]
 
-  const toggleTechnology = (techId: string) => {
+  const toggleTechnology = (techName: string) => {
     setUserData((prev) => {
-      const newTechnologies = prev.technologies.includes(techId)
-        ? prev.technologies.filter((id) => id !== techId)
-        : [...prev.technologies, techId]
-
       return {
         ...prev,
-        technologies: newTechnologies,
+        technologies: techName,
       }
     })
   }
@@ -47,22 +43,19 @@ export default function TechnologySelection({ selectedTechnologies, setUserData 
       <div className="space-y-2">
         <h2 className="text-2xl font-bold text-black">Select Technologies</h2>
         <p className="text-gray-600">
-          Choose the technologies or programming languages you want to be interviewed on. You can select multiple
-          options.
+          Choose the technology or programming languages you want to be interviewed on.
         </p>
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {technologies.map((tech) => {
-          const isSelected = selectedTechnologies.includes(tech.id)
-
+          const isSelected = selectedTechnologies === tech.name;
           return (
             <button
               key={tech.id}
-              onClick={() => toggleTechnology(tech.id)}
-              className={`flex items-center p-3 border-2 rounded-lg transition-all ${
-                isSelected ? "border-black bg-black text-white" : "border-gray-200 hover:border-gray-300"
-              }`}
+              onClick={() => toggleTechnology(tech.name)}
+              className={`flex items-center p-3 border-2 rounded-lg transition-all ${isSelected ? "border-black bg-black text-white" : "border-gray-200 hover:border-gray-300"
+                }`}
             >
               <div className="flex items-center justify-center w-8 h-8 mr-3 text-sm font-bold bg-gray-100 rounded text-gray-800">
                 {tech.icon}

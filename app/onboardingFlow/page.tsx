@@ -17,16 +17,11 @@ export default function OnboardingFlow() {
     const router = useRouter()
     const [currentStep, setCurrentStep] = useState(0)
     const [userData, setUserData] = useState({
-        technologies: [],
+        technologies: "",
         experienceLevel: "",
     })
 
     const steps = [
-        {
-            id: "signup",
-            title: "Sign Up",
-            component: <GoogleSignUp />,
-        },
         {
             id: "technology",
             title: "Technology",
@@ -37,16 +32,43 @@ export default function OnboardingFlow() {
             title: "Experience",
             component: <ExperienceSelection experienceLevel={userData.experienceLevel} setUserData={setUserData} />,
         },
+        {
+            id: "signup",
+            title: "Sign Up",
+            component: <GoogleSignUp />,
+        },
     ]
 
-    const handleNext = () => {
+    const handleNext = async () => {
         if (currentStep < steps.length - 1) {
             setCurrentStep(currentStep + 1)
         } else {
-            // Handle form submission
-            console.log("Onboarding complete:", userData)
-            // Redirect to dashboard
-            router.push("/voiceCall")
+            const payload = {
+                googleId: session?.user?.id,
+                email: session?.user?.email,
+                name: session?.user?.name,
+                image: session?.user?.image,
+                technology: userData.technologies,
+                experienceLevel: userData.experienceLevel,
+            }
+
+            try {
+                const res = await fetch("/api/save-user", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload),
+                })
+                if (!res.ok) {
+                    // Handle error
+                    const error = await res.json()
+                    alert("Failed to save user: " + error.error)
+                    return
+                }
+                // Success, redirect
+                router.push("/voiceCall")
+            } catch (err) {
+                alert("Something went wrong saving your data.")
+            }
         }
     }
 
