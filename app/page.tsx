@@ -1,13 +1,20 @@
-import Link from "next/link"
-import { ArrowRight, Code, FileCheck, MessageSquare, Star, Zap } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import TestimonialCard from "@/components/testimonial-card"
-import FeatureCard from "@/components/feature-card"
-import PricingCard from "@/components/pricing-card"
-import FaqAccordion from "@/components/faq-accordion"
-import { getServerSession } from "next-auth"
-import { authOptions } from "./api/auth/[...nextauth]/route"
+import Link from "next/link";
+import {
+  ArrowRight,
+  Code,
+  FileCheck,
+  MessageSquare,
+  Star,
+  Zap,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import TestimonialCard from "@/components/testimonial-card";
+import FeatureCard from "@/components/feature-card";
+import PricingCard from "@/components/pricing-card";
+import FaqAccordion from "@/components/faq-accordion";
+import { getServerSession } from "next-auth";
+import { authOptions } from "./api/auth/[...nextauth]/route";
 
 export default async function Home() {
   const session = await getServerSession(authOptions);
@@ -20,16 +27,28 @@ export default async function Home() {
             <span>TechInterviewAI</span>
           </div>
           <nav className="hidden md:flex gap-6">
-            <Link href="#features" className="text-sm font-medium hover:text-primary">
+            <Link
+              href="#features"
+              className="text-sm font-medium hover:text-primary"
+            >
               Features
             </Link>
-            <Link href="#how-it-works" className="text-sm font-medium hover:text-primary">
+            <Link
+              href="#how-it-works"
+              className="text-sm font-medium hover:text-primary"
+            >
               How It Works
             </Link>
-            <Link href="#pricing" className="text-sm font-medium hover:text-primary">
+            <Link
+              href="#pricing"
+              className="text-sm font-medium hover:text-primary"
+            >
               Pricing
             </Link>
-            <Link href="#faq" className="text-sm font-medium hover:text-primary">
+            <Link
+              href="#faq"
+              className="text-sm font-medium hover:text-primary"
+            >
               FAQ
             </Link>
           </nav>
@@ -50,15 +69,19 @@ export default async function Home() {
               <div className="flex flex-col justify-center space-y-4">
                 <div className="space-y-2">
                   <h1 className="text-3xl font-bold tracking-tighter sm:text-5xl xl:text-6xl/none">
-                    Master Tech Interviews with AI
+                    Master Tech Interviews with AI Nirbhay
                   </h1>
                   <p className="max-w-[600px] text-muted-foreground md:text-xl">
-                    Practice technical interviews with our AI that asks theoretical questions, challenges you with
-                    coding problems, and provides detailed feedback.
+                    Practice technical interviews with our AI that asks
+                    theoretical questions, challenges you with coding problems,
+                    and provides detailed feedback.
                   </p>
                 </div>
                 <div className="flex flex-col gap-2 min-[400px]:flex-row">
-                  <Link href={session ? "/voiceCall" : "/onboardingFlow"} passHref>
+                  <Link
+                    href={session ? "/voiceCall" : "/onboardingFlow"}
+                    passHref
+                  >
                     <Button size="lg" className="gap-1">
                       Start Practicing <ArrowRight className="h-4 w-4" />
                     </Button>
@@ -72,10 +95,15 @@ export default async function Home() {
                     {Array(5)
                       .fill(null)
                       .map((_, i) => (
-                        <Star key={i} className="h-4 w-4 fill-primary text-primary" />
+                        <Star
+                          key={i}
+                          className="h-4 w-4 fill-primary text-primary"
+                        />
                       ))}
                   </div>
-                  <span className="text-muted-foreground">Trusted by 10,000+ developers</span>
+                  <span className="text-muted-foreground">
+                    Trusted by 10,000+ developers
+                  </span>
                 </div>
               </div>
               <div className="mx-auto lg:mx-0 relative">
@@ -110,7 +138,9 @@ export default async function Home() {
                             }
                           </p>
                         </div>
-                        <div className="h-8 w-8 rounded-full bg-secondary flex items-center justify-center">U</div>
+                        <div className="h-8 w-8 rounded-full bg-secondary flex items-center justify-center">
+                          U
+                        </div>
                       </div>
                       <div className="flex gap-2">
                         <div className="h-8 w-8 rounded-full bg-primary/20 flex items-center justify-center text-primary">
@@ -155,13 +185,16 @@ export default async function Home() {
           <div className="container px-4 md:px-6">
             <div className="flex flex-col items-center justify-center space-y-4 text-center">
               <div className="space-y-2">
-                <div className="inline-block rounded-lg bg-primary/10 px-3 py-1 text-sm text-primary">Features</div>
+                <div className="inline-block rounded-lg bg-primary/10 px-3 py-1 text-sm text-primary">
+                  Features
+                </div>
                 <h2 className="text-3xl font-bold tracking-tighter sm:text-4xl md:text-5xl">
                   Everything You Need to Ace Tech Interviews
                 </h2>
                 <p className="max-w-[900px] text-muted-foreground md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
-                  Our AI-powered platform simulates real tech interviews, helping you prepare for both theoretical and
-                  practical challenges.
+                  Our AI-powered platform simulates real tech interviews,
+                  helping you prepare for both theoretical and practical
+                  challenges.
                 </p>
               </div>
             </div>
@@ -205,12 +238,15 @@ export default async function Home() {
           <div className="container px-4 md:px-6">
             <div className="flex flex-col items-center justify-center space-y-4 text-center">
               <div className="space-y-2">
-                <div className="inline-block rounded-lg bg-primary/10 px-3 py-1 text-sm text-primary">Process</div>
+                <div className="inline-block rounded-lg bg-primary/10 px-3 py-1 text-sm text-primary">
+                  Process
+                </div>
                 <h2 className="text-3xl font-bold tracking-tighter sm:text-4xl md:text-5xl">
                   How TechInterviewAI Works
                 </h2>
                 <p className="max-w-[900px] text-muted-foreground md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
-                  Our platform makes interview preparation simple, effective, and tailored to your needs.
+                  Our platform makes interview preparation simple, effective,
+                  and tailored to your needs.
                 </p>
               </div>
             </div>
@@ -224,7 +260,8 @@ export default async function Home() {
                 </CardHeader>
                 <CardContent>
                   <p className="text-muted-foreground">
-                    Select the role, technologies, and difficulty level you want to practice.
+                    Select the role, technologies, and difficulty level you want
+                    to practice.
                   </p>
                 </CardContent>
               </Card>
@@ -237,7 +274,8 @@ export default async function Home() {
                 </CardHeader>
                 <CardContent>
                   <p className="text-muted-foreground">
-                    Answer theoretical questions and solve coding challenges in our interactive environment.
+                    Answer theoretical questions and solve coding challenges in
+                    our interactive environment.
                   </p>
                 </CardContent>
               </Card>
@@ -250,7 +288,8 @@ export default async function Home() {
                 </CardHeader>
                 <CardContent>
                   <p className="text-muted-foreground">
-                    Get detailed feedback on your performance and specific areas for improvement.
+                    Get detailed feedback on your performance and specific areas
+                    for improvement.
                   </p>
                 </CardContent>
               </Card>
@@ -263,10 +302,15 @@ export default async function Home() {
           <div className="container px-4 md:px-6">
             <div className="flex flex-col items-center justify-center space-y-4 text-center">
               <div className="space-y-2">
-                <div className="inline-block rounded-lg bg-primary/10 px-3 py-1 text-sm text-primary">Testimonials</div>
-                <h2 className="text-3xl font-bold tracking-tighter sm:text-4xl md:text-5xl">What Our Users Say</h2>
+                <div className="inline-block rounded-lg bg-primary/10 px-3 py-1 text-sm text-primary">
+                  Testimonials
+                </div>
+                <h2 className="text-3xl font-bold tracking-tighter sm:text-4xl md:text-5xl">
+                  What Our Users Say
+                </h2>
                 <p className="max-w-[900px] text-muted-foreground md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
-                  Hear from developers who landed their dream jobs after practicing with TechInterviewAI.
+                  Hear from developers who landed their dream jobs after
+                  practicing with TechInterviewAI.
                 </p>
               </div>
             </div>
@@ -298,7 +342,9 @@ export default async function Home() {
           <div className="container px-4 md:px-6">
             <div className="flex flex-col items-center justify-center space-y-4 text-center">
               <div className="space-y-2">
-                <div className="inline-block rounded-lg bg-primary/10 px-3 py-1 text-sm text-primary">Pricing</div>
+                <div className="inline-block rounded-lg bg-primary/10 px-3 py-1 text-sm text-primary">
+                  Pricing
+                </div>
                 <h2 className="text-3xl font-bold tracking-tighter sm:text-4xl md:text-5xl">
                   Simple, Transparent Pricing
                 </h2>
@@ -361,7 +407,9 @@ export default async function Home() {
           <div className="container px-4 md:px-6">
             <div className="flex flex-col items-center justify-center space-y-4 text-center">
               <div className="space-y-2">
-                <div className="inline-block rounded-lg bg-primary/10 px-3 py-1 text-sm text-primary">FAQ</div>
+                <div className="inline-block rounded-lg bg-primary/10 px-3 py-1 text-sm text-primary">
+                  FAQ
+                </div>
                 <h2 className="text-3xl font-bold tracking-tighter sm:text-4xl md:text-5xl">
                   Frequently Asked Questions
                 </h2>
@@ -385,7 +433,8 @@ export default async function Home() {
                   Ready to Ace Your Next Tech Interview?
                 </h2>
                 <p className="max-w-[900px] md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
-                  Join thousands of developers who have improved their interview skills with TechInterviewAI.
+                  Join thousands of developers who have improved their interview
+                  skills with TechInterviewAI.
                 </p>
               </div>
               <div className="flex flex-col gap-2 min-[400px]:flex-row">
@@ -415,19 +464,27 @@ export default async function Home() {
             © 2023 TechInterviewAI. All rights reserved.
           </p>
           <div className="flex gap-4">
-            <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">
+            <Link
+              href="#"
+              className="text-sm text-muted-foreground hover:text-foreground"
+            >
               Terms
             </Link>
-            <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">
+            <Link
+              href="#"
+              className="text-sm text-muted-foreground hover:text-foreground"
+            >
               Privacy
             </Link>
-            <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">
+            <Link
+              href="#"
+              className="text-sm text-muted-foreground hover:text-foreground"
+            >
               Contact
             </Link>
           </div>
         </div>
       </footer>
     </div>
-  )
+  );
 }
-
