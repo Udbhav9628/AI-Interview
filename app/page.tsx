@@ -69,7 +69,7 @@ export default async function Home() {
               <div className="flex flex-col justify-center space-y-4">
                 <div className="space-y-2">
                   <h1 className="text-3xl font-bold tracking-tighter sm:text-5xl xl:text-6xl/none">
-                    Master Tech Interviews with AI Nirbhay
+                    Master Tech Interviews with AI
                   </h1>
                   <p className="max-w-[600px] text-muted-foreground md:text-xl">
                     Practice technical interviews with our AI that asks
