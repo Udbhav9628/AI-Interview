@@ -1,14 +1,6 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-
-// Declare SpeechRecognition type globally
-declare global {
-    interface Window {
-        webkitSpeechRecognition: any;
-    }
-    type SpeechRecognition = typeof window.webkitSpeechRecognition;
-}
 import VoiceCallInterface from "@/components/voice-call-interface"
 import TranscriptionPanel from "@/components/transcription-panel"
 import VoiceWidget from "@/components/voice-widget"
@@ -21,24 +13,16 @@ export default function Home() {
     const router = useRouter()
     const { data: session, status } = useSession()
 
+    const hasShownTranscription = useRef(false)
+    const hasStarted = useRef(false)
+
     const [callStatus, setCallStatus] = useState<"connecting" | "connected" | "ended">("connecting")
-
-    const hasStarted = useRef(false);
-
     const [isMuted, setIsMuted] = useState(false)
     const [elapsedTime, setElapsedTime] = useState(0)
     const [isCodeModalOpen, setIsCodeModalOpen] = useState(false)
     const [showTranscription, setShowTranscription] = useState(false)
-
-    const [audioUrl, setAudioUrl] = useState("");
-    const [isListening, setIsListening] = useState(false);
-    const [aiTextResponse, setAiTextResponse] = useState("");
-    const [userTextResponse, setUserTextResponse] = useState("")
-    const [recognitionInstance, setRecognitionInstance] = useState<SpeechRecognition | null>(null);
-
-    // const [userData, setUserData] = useState(null)
-
-    //Chat Messages
+    const [audioUrl, setAudioUrl] = useState("")
+    const [prompts, setPrompts] = useState<any[]>([])
     const [messages, setMessages] = useState<
         Array<{
             id: string
@@ -46,150 +30,102 @@ export default function Home() {
             content: string
             timestamp: Date
             isCode?: boolean
+            isAudio?: boolean
+            audioDuration?: number
         }>
-    >([
-        {
-            id: "1",
-            sender: "interviewer",
-            content:
-                "Hello! Thanks for joining the interview today. Could you introduce yourself and tell me about your experience with React?",
-            timestamp: new Date(),
-        },
-    ])
+    >([])
 
-    const handleEndCall = () => {
-        setCallStatus("ended")
-    }
+    const scrollAreaRef = useRef<HTMLDivElement>(null)
 
-    const handleToggleMute = () => {
-        setIsMuted((prev) => !prev)
-    }
+    useEffect(() => {
+        if (scrollAreaRef.current) {
+            const scrollElement = scrollAreaRef.current.querySelector("[data-radix-scroll-area-viewport]")
+            if (scrollElement) {
+                scrollElement.scrollTop = scrollElement.scrollHeight
+            }
+        }
+    }, [messages])
 
-    const handleToggleTranscription = () => {
-        setShowTranscription((prev) => !prev)
-    }
+    const handleEndCall = () => setCallStatus("ended")
+    const handleToggleMute = () => setIsMuted((prev) => !prev)
+    const handleToggleTranscription = () => setShowTranscription((prev) => !prev)
 
-    const handleAddMessage = (content: string, isCode = false) => {
+    const handleAddMessage = (content: string, isAudio = false, audioDuration?: number, isInterviewer = false) => {
         setMessages((prev) => [
             ...prev,
             {
                 id: Date.now().toString(),
-                sender: "interviewee",
+                sender: isInterviewer ? "interviewer" : "interviewee",
                 content,
                 timestamp: new Date(),
-                isCode,
+                isAudio,
+                audioDuration,
             },
         ])
     }
 
     const handleAddCodeSnippet = (code: string) => {
-        handleAddMessage(code, true)
+        handleAddMessage(code, false)
         setIsCodeModalOpen(false)
     }
 
-    const callOpenAIEdge = async (prompt: any[]) => {
+    const chat = async (prompt: Array<any>) => {
         try {
-            const res = await fetch("/api/openai-edge", {
+            const res = await fetch("/api/chat", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ prompt }),
             })
             if (!res.ok) throw new Error("API Error")
             const data = await res.json()
-            setAiTextResponse(data.text)
-            setAudioUrl(data.audioUrl)
-        } catch (error) {
+            handleAddMessage(data.text, false, 0, true)
+            // setAudioUrl(data.audioUrl)
+        } catch {
             alert("Something went wrong.")
         }
     }
 
-    const startInterview = async () => {
+    const appendPrompt = async (newPrompt: object) => {
+        const lastQuestion = { role: "assistant", content: messages[messages.length - 1].content };
+        await chat([...prompts, lastQuestion, newPrompt])
+        setPrompts((pre: any[]) => [...pre, lastQuestion, newPrompt]);
+    }
+
+    const startInterview = async (prompt: Array<any>) => {
         if (session?.user?.id) {
             try {
-                const res = await fetch(`/api/save-user?googleId=${session?.user?.id}`);
-                const data = await res.json();
-                // setUserData(data)
-                await callOpenAIEdge(openingPrompt(data.technology))
-                setCallStatus("connected");
-            } catch (_) {
-                alert("Failed to fetch user data. Redirecting to home page.");
-                router.replace("/");
+                await chat(prompt)
+                setPrompts(prompt)
+                setCallStatus("connected")
+            } catch {
+                alert("Something went wrong, Redirecting to home page., Try again")
+                router.replace("/")
             }
         }
     }
 
-    const startListening = () => {
-        setUserTextResponse("");
-        if (isListening) {
-            if (recognitionInstance) {
-                recognitionInstance.stop();
-                setRecognitionInstance(null);
-            }
-            setIsListening(false);
-            return;
-        } else {
-            setIsListening(true);
-        }
-
-        if (!("webkitSpeechRecognition" in window)) {
-            alert("Your browser does not support Speech Recognition., Kindly use Chrome");
-            return;
-        }
-
-        const recognition = new window.webkitSpeechRecognition();
-        recognition.lang = "en-US";
-        recognition.continuous = true;
-        recognition.interimResults = true;
-
-        recognition.onstart = () => {
-            setIsListening(true);
-        };
-
-        recognition.onresult = (event: any) => {
-            let finalTranscript = "";
-            for (let i = event.resultIndex; i < event.results.length; i++) {
-                const transcript = event.results[i][0].transcript;
-                if (event.results[i].isFinal) {
-                    finalTranscript += transcript + " ";
-                }
-            }
-            setUserTextResponse((prevText) => prevText + finalTranscript);
-            console.log("Result:", finalTranscript);
-        };
-
-        recognition.onerror = (event: any) => {
-            alert(`Speech recognition error: ${event.error}`)
-        };
-
-        recognition.onend = () => {
-            setIsListening(false);
-        };
-
-        recognition.start();
-        setRecognitionInstance(recognition);
-    };
-
-    useEffect(() => {
-        if (audioUrl) {
-            const audio = new Audio(audioUrl);
-            audio.play();
-            audio.addEventListener("ended", startListening);
-            return () => {
-                audio.removeEventListener("ended", startListening);
-                audio.pause();
-            };
-        }
-    }, [audioUrl]);
+    // useEffect(() => {
+    //     if (audioUrl) {
+    //         const audio = new Audio(audioUrl)
+    //         audio.play()
+    //         if (!hasShownTranscription.current) {
+    //             audio.addEventListener("ended", () => {
+    //                 if (!hasShownTranscription.current) {
+    //                     setShowTranscription(true)
+    //                     hasShownTranscription.current = true
+    //                 }
+    //             })
+    //         }
+    //     }
+    // }, [audioUrl])
 
     useEffect(() => {
         let interval: NodeJS.Timeout
-
         if (callStatus === "connected") {
             interval = setInterval(() => {
                 setElapsedTime((prev) => prev + 1)
             }, 1000)
         }
-
         return () => {
             if (interval) clearInterval(interval)
         }
@@ -205,9 +141,14 @@ export default function Home() {
     useEffect(() => {
         if (!hasStarted.current) {
             hasStarted.current = true;
-            startInterview();
+            (async () => {
+                const res = await fetch(`/api/save-user?googleId=${session?.user?.id}`)
+                const data = await res.json()
+                startInterview(openingPrompt(data.technology))
+            })()
+
         }
-    }, []);
+    }, [])
 
     return (
         <main className="min-h-screen bg-gradient-to-br from-gray-950 to-gray-950 text-gray-100">
@@ -224,13 +165,13 @@ export default function Home() {
                         onToggleTranscription={handleToggleTranscription}
                     />
                 </div>
-
                 {showTranscription && (
                     <div className="flex h-full">
                         <TranscriptionPanel
                             messages={messages}
                             onOpenCodeModal={() => setIsCodeModalOpen(true)}
                             onAddMessage={handleAddMessage}
+                            appendPrompt={appendPrompt}
                         />
                         <div className="absolute top-4 right-4 z-10">
                             <VoiceWidget
@@ -244,7 +185,6 @@ export default function Home() {
                         </div>
                     </div>
                 )}
-
                 <CodeInputModal
                     isOpen={isCodeModalOpen}
                     onClose={() => setIsCodeModalOpen(false)}
