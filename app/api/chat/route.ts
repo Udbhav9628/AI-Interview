@@ -1,6 +1,6 @@
-export const config = { runtime: "edge" }; // might need to remove
-
 import OpenAI from "openai";
+
+export const runtime = "edge";
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
@@ -36,25 +36,25 @@ export async function POST(req: Request) {
 
   try {
     const chat = await openai.chat.completions.create({
-      model: "gpt-4.1",
+      model: "gpt-4o",
       messages: prompt,
     });
     const rawText = chat.choices?.[0]?.message?.content || "";
 
     const text = rawText.replace(/```[\s\S]*?```/g, "").trim();
 
-    const tts = await openai.audio.speech.create({
-      model: "gpt-4o-mini-tts",
-      voice: "alloy",
-      input: text,
-      instructions,
-    });
+    // const tts = await openai.audio.speech.create({
+    //   model: "gpt-4o-mini-tts",
+    //   voice: "alloy",
+    //   input: text,
+    //   instructions,
+    // });
 
-    const buffer = await tts.arrayBuffer();
-    const base64Audio = Buffer.from(buffer).toString("base64");
-    const audioUrl = `data:audio/mpeg;base64,${base64Audio}`;
+    // const buffer = await tts.arrayBuffer();
+    // const base64Audio = Buffer.from(buffer).toString("base64");
+    // const audioUrl = `data:audio/mpeg;base64,${base64Audio}`;
 
-    return new Response(JSON.stringify({ text, audioUrl }), {
+    return new Response(JSON.stringify({ text }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });

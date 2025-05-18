@@ -3,7 +3,7 @@
 import { useRef, useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Code, Mic, MicOff, Send, Play, Pause } from "lucide-react"
+import { Code, Mic, Send, Play, Pause } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
@@ -21,46 +21,28 @@ interface Message {
 interface TranscriptionPanelProps {
   messages: Message[]
   onOpenCodeModal: () => void
-  onAddMessage: (content: string, isAudio?: boolean, audioDuration?: number) => void
+  onAddMessage: (content: string, isAudio?: boolean, audioDuration?: number) => void,
+  appendPrompt: Function
 }
 
-export default function TranscriptionPanel({ messages, onOpenCodeModal, onAddMessage }: TranscriptionPanelProps) {
+export default function TranscriptionPanel({
+  messages,
+  onOpenCodeModal,
+  onAddMessage,
+  appendPrompt
+}: TranscriptionPanelProps) {
   const scrollAreaRef = useRef<HTMLDivElement>(null)
   const [isRecording, setIsRecording] = useState(false)
-  const [isPaused, setIsPaused] = useState(false)
   const [recordingTime, setRecordingTime] = useState(0)
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null)
-  const [recordingStatus, setRecordingStatus] = useState<"idle" | "recording" | "paused" | "sending">("idle")
+  const [recordingStatus, setRecordingStatus] = useState<"idle" | "recording" | "ready" | "sending" | "transcribing">(
+    "idle",
+  )
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const audioChunksRef = useRef<Blob[]>([])
   const timerRef = useRef<NodeJS.Timeout | null>(null)
   const [audioPlaying, setAudioPlaying] = useState<string | null>(null)
   const audioRefs = useRef<{ [key: string]: HTMLAudioElement }>({})
-
-  useEffect(() => {
-    if (scrollAreaRef.current) {
-      const scrollElement = scrollAreaRef.current.querySelector("[data-radix-scroll-area-viewport]")
-      if (scrollElement) {
-        scrollElement.scrollTop = scrollElement.scrollHeight
-      }
-    }
-  }, [messages])
-
-  useEffect(() => {
-    if (isRecording && !isPaused) {
-      timerRef.current = setInterval(() => {
-        setRecordingTime((prev) => prev + 1)
-      }, 1000)
-    } else if (timerRef.current) {
-      clearInterval(timerRef.current)
-    }
-
-    return () => {
-      if (timerRef.current) {
-        clearInterval(timerRef.current)
-      }
-    }
-  }, [isRecording, isPaused])
 
   const startRecording = async () => {
     try {
@@ -78,31 +60,15 @@ export default function TranscriptionPanel({ messages, onOpenCodeModal, onAddMes
       mediaRecorder.onstop = () => {
         const audioBlob = new Blob(audioChunksRef.current, { type: "audio/wav" })
         setAudioBlob(audioBlob)
+        setRecordingStatus("ready")
       }
 
       mediaRecorder.start()
       setIsRecording(true)
-      setIsPaused(false)
       setRecordingStatus("recording")
       setRecordingTime(0)
     } catch (error) {
       console.error("Error accessing microphone:", error)
-    }
-  }
-
-  const pauseRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.pause()
-      setIsPaused(true)
-      setRecordingStatus("paused")
-    }
-  }
-
-  const resumeRecording = () => {
-    if (mediaRecorderRef.current && isRecording && isPaused) {
-      mediaRecorderRef.current.resume()
-      setIsPaused(false)
-      setRecordingStatus("recording")
     }
   }
 
@@ -111,36 +77,36 @@ export default function TranscriptionPanel({ messages, onOpenCodeModal, onAddMes
       mediaRecorderRef.current.stop()
       mediaRecorderRef.current.stream.getTracks().forEach((track) => track.stop())
       setIsRecording(false)
-      setIsPaused(false)
-      setRecordingStatus("idle")
     }
   }
 
-  const toggleRecording = () => {
-    if (!isRecording) {
-      startRecording()
-    } else if (isPaused) {
-      resumeRecording()
-    } else {
-      pauseRecording()
-    }
-  }
+  const sendRecording = async () => {
+    try {
+      if (audioBlob) {
+        setRecordingStatus("sending")
 
-  const sendRecording = () => {
-    if (audioBlob) {
-      setRecordingStatus("sending")
+        const formData = new FormData();
+        formData.append('audio', audioBlob);
 
-      // Create a URL for the audio blob
-      const audioUrl = URL.createObjectURL(audioBlob)
+        setRecordingStatus("transcribing")
 
-      // In a real app, you would upload the audio file to a server
-      // For this demo, we'll just add it as a message with the local URL
-      onAddMessage(audioUrl, true, recordingTime)
-
-      // Reset recording state
-      setAudioBlob(null)
-      setRecordingTime(0)
-      setRecordingStatus("idle")
+        const res = await fetch('/api/transcribe', {
+          method: 'POST',
+          body: formData,
+        });
+        const data = await res.json()
+        onAddMessage(data.text)
+        setAudioBlob(null)
+        setRecordingTime(0)
+        setRecordingStatus("idle")
+        // TODO: Add code snippet support later
+        await appendPrompt({
+          role: "user",
+          content: data.text
+        })
+      }
+    } catch (error) {
+      alert("SomeThing Went wrong send response again")
     }
   }
 
@@ -176,8 +142,91 @@ export default function TranscriptionPanel({ messages, onOpenCodeModal, onAddMes
     }
   }
 
+  const getButtonText = () => {
+    switch (recordingStatus) {
+      case "idle":
+        return "Tap to Record"
+      case "recording":
+        return "Tap to Stop"
+      case "ready":
+        return "Tap to Send"
+      case "sending":
+        return "Sending..."
+      case "transcribing":
+        return "Transcribing..."
+      default:
+        return "Tap to Record"
+    }
+  }
+
+  const handleRecordButtonClick = () => {
+    if (recordingStatus === "idle") {
+      startRecording()
+    } else if (recordingStatus === "recording") {
+      stopRecording()
+    } else if (recordingStatus === "ready") {
+      sendRecording()
+    }
+  }
+
+  const getButtonColor = () => {
+    switch (recordingStatus) {
+      case "recording":
+        return "bg-red-600 hover:bg-red-700"
+      case "ready":
+        return "bg-green-600 hover:bg-green-700"
+      case "sending":
+      case "transcribing":
+        return "bg-blue-600 hover:bg-blue-700"
+      default:
+        return "bg-purple-600 hover:bg-purple-700"
+    }
+  }
+
+
+  // Auto-scroll to bottom when messages change
+  useEffect(() => {
+    if (scrollAreaRef.current) {
+      const scrollElement = scrollAreaRef.current.querySelector("[data-radix-scroll-area-viewport]")
+      if (scrollElement) {
+        scrollElement.scrollTop = scrollElement.scrollHeight
+      }
+    }
+  }, [messages])
+
+  // Timer for recording duration
+  useEffect(() => {
+    if (isRecording) {
+      timerRef.current = setInterval(() => {
+        setRecordingTime((prev) => prev + 1)
+      }, 1000)
+    } else if (timerRef.current) {
+      clearInterval(timerRef.current)
+    }
+
+    return () => {
+      if (timerRef.current) {
+        clearInterval(timerRef.current)
+      }
+    }
+  }, [isRecording])
+
   return (
-    <div className="w-full h-full flex flex-col pt-20 pb-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div className="w-full h-full flex flex-col pt-4 pb-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      {/* Action bar at the top */}
+      <div className="bg-gray-900 p-3 rounded-lg mb-4 flex justify-between items-center">
+        <div className="text-lg font-semibold">Tech Interview</div>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onOpenCodeModal}
+          className="bg-gray-800 border-gray-700 hover:bg-gray-700 text-gray-100"
+        >
+          <Code size={18} className="mr-2" />
+          Add Code
+        </Button>
+      </div>
+
       <div className="flex-1 overflow-hidden">
         <ScrollArea className="h-full pr-4" ref={scrollAreaRef}>
           <div className="space-y-6 pb-4">
@@ -190,7 +239,7 @@ export default function TranscriptionPanel({ messages, onOpenCodeModal, onAddMes
                   className={`flex ${message.sender === "interviewer" ? "flex-row" : "flex-row-reverse"} max-w-[80%] gap-3`}
                 >
                   <Avatar
-                    className={`w-10 h-10 mt-1 ${message.sender === "interviewer" ? "bg-gray-700" : "bg-gray-600"}`}
+                    className={`w-10 h-10 mt-1 ${message.sender === "interviewer" ? "bg-gray-800" : "bg-gray-700"}`}
                   >
                     <AvatarImage
                       src={
@@ -200,15 +249,21 @@ export default function TranscriptionPanel({ messages, onOpenCodeModal, onAddMes
                       }
                       alt={message.sender}
                     />
-                    <AvatarFallback>{message.sender === "interviewer" ? "TI" : "ME"}</AvatarFallback>
+                    <AvatarFallback
+                      className={
+                        message.sender === "interviewer" ? "bg-gray-800 text-gray-300" : "bg-gray-700 text-gray-300"
+                      }
+                    >
+                      {message.sender === "interviewer" ? "TI" : "ME"}
+                    </AvatarFallback>
                   </Avatar>
 
                   <div>
                     <div className="flex items-center gap-2 mb-1">
-                      <span className="font-medium text-sm">
+                      <span className="font-medium text-sm text-gray-300">
                         {message.sender === "interviewer" ? "Tech Interviewer" : "You"}
                       </span>
-                      <span className="text-xs text-gray-400">
+                      <span className="text-xs text-gray-500">
                         {message.timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                       </span>
                     </div>
@@ -225,7 +280,7 @@ export default function TranscriptionPanel({ messages, onOpenCodeModal, onAddMes
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8 rounded-full bg-gray-700 hover:bg-gray-600"
+                            className="h-8 w-8 rounded-full bg-gray-700 hover:bg-gray-600 text-gray-200"
                             onClick={() => toggleAudioPlayback(message.id, message.content)}
                           >
                             {audioPlaying === message.id ? <Pause size={16} /> : <Play size={16} />}
@@ -235,7 +290,7 @@ export default function TranscriptionPanel({ messages, onOpenCodeModal, onAddMes
                             <div className="h-4 bg-gray-700 rounded-full overflow-hidden">
                               <div
                                 className={cn(
-                                  "h-full bg-gradient-to-r from-gray-500 to-gray-400 rounded-full",
+                                  "h-full bg-gradient-to-r from-purple-500 to-purple-400 rounded-full",
                                   audioPlaying === message.id ? "animate-pulse" : "",
                                 )}
                                 style={{ width: audioPlaying === message.id ? "100%" : "30%" }}
@@ -249,7 +304,9 @@ export default function TranscriptionPanel({ messages, onOpenCodeModal, onAddMes
                         </div>
                       </Card>
                     ) : (
-                      <div className="text-gray-200 leading-relaxed">{message.content}</div>
+                      <div className="text-gray-200 leading-relaxed p-3 bg-gray-800 rounded-lg border border-gray-700">
+                        {message.content}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -259,101 +316,67 @@ export default function TranscriptionPanel({ messages, onOpenCodeModal, onAddMes
         </ScrollArea>
       </div>
 
-      <div className="mt-4">
-        <div className="flex gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="bg-gray-800 border-gray-700 hover:bg-gray-700"
-            onClick={onOpenCodeModal}
-          >
-            <Code size={20} />
-          </Button>
+      {/* Recording control area */}
+      <div className="mt-6">
+        <div className="flex flex-col items-center gap-4">
+          {/* Recording status indicator */}
+          {recordingStatus !== "idle" && (
+            <div className="w-full bg-gray-800 border border-gray-700 rounded-lg p-4 mb-2">
+              <div className="flex items-center justify-between">
+                <div className="text-sm font-medium text-gray-300">
+                  {recordingStatus === "recording" && "Recording..."}
+                  {recordingStatus === "ready" && "Ready to send"}
+                  {recordingStatus === "sending" && "Sending..."}
+                  {recordingStatus === "transcribing" && "Transcribing..."}
+                </div>
+                {recordingStatus === "recording" && <div className="text-gray-400">{formatTime(recordingTime)}</div>}
+              </div>
 
-          <div className="flex-1 bg-gray-800 border border-gray-700 rounded-md flex items-center px-4 py-2">
-            {recordingStatus === "idle" && !audioBlob ? (
-              <div className="text-gray-400 text-sm">Press record to start speaking...</div>
-            ) : recordingStatus === "recording" ? (
-              <div className="flex items-center gap-3 w-full">
-                <div className="text-red-400 text-sm font-medium">Listening...</div>
-                <div className="flex-1">
+              {/* Waveform visualization */}
+              {recordingStatus === "recording" && (
+                <div className="mt-3">
                   <div className="waveform">
-                    {Array.from({ length: 20 }).map((_, i) => (
+                    {Array.from({ length: 40 }).map((_, i) => (
                       <div
                         key={i}
-                        className="waveform-bar bg-red-400"
+                        className="waveform-bar bg-red-500"
                         style={{
-                          animationDelay: `${i * 0.05}s`,
+                          animationDelay: `${i * 0.03}s`,
                           height: `${Math.random() * 100}%`,
                         }}
                       ></div>
                     ))}
                   </div>
                 </div>
-                <div className="text-gray-300">{formatTime(recordingTime)}</div>
-              </div>
-            ) : recordingStatus === "paused" ? (
-              <div className="flex items-center gap-3 w-full">
-                <div className="text-yellow-400 text-sm font-medium">Paused</div>
-                <div className="flex-1">
-                  <div className="waveform">
-                    {Array.from({ length: 20 }).map((_, i) => (
-                      <div
-                        key={i}
-                        className="waveform-bar bg-yellow-400"
-                        style={{ height: `${Math.random() * 100}%` }}
-                      ></div>
-                    ))}
-                  </div>
-                </div>
-                <div className="text-gray-300">{formatTime(recordingTime)}</div>
-              </div>
-            ) : recordingStatus === "sending" ? (
-              <div className="text-blue-400 text-sm font-medium">Sending...</div>
-            ) : audioBlob ? (
-              <div className="flex items-center gap-3 w-full">
-                <div className="text-green-400 text-sm font-medium">Ready to send</div>
-                <div className="flex-1">
-                  <div className="waveform">
-                    {Array.from({ length: 20 }).map((_, i) => (
-                      <div
-                        key={i}
-                        className="waveform-bar bg-green-400"
-                        style={{ height: `${Math.random() * 100}%` }}
-                      ></div>
-                    ))}
-                  </div>
-                </div>
-                <div className="text-gray-300">{formatTime(recordingTime)}</div>
-              </div>
-            ) : null}
-          </div>
+              )}
 
+              {/* Progress indicator for sending/transcribing */}
+              {(recordingStatus === "sending" || recordingStatus === "transcribing") && (
+                <div className="mt-3 w-full bg-gray-700 h-2 rounded-full overflow-hidden">
+                  <div className="h-full bg-blue-500 progress-bar"></div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Main recording button */}
           <Button
-            type="button"
-            onClick={toggleRecording}
-            size="icon"
+            onClick={handleRecordButtonClick}
+            // disabled={callStatus !== "connected" || recordingStatus === "sending" || recordingStatus === "transcribing"}
             className={cn(
-              "transition-colors duration-200",
-              isRecording && !isPaused
-                ? "bg-red-600 hover:bg-red-700"
-                : isPaused
-                  ? "bg-yellow-600 hover:bg-yellow-700"
-                  : "bg-gray-700 hover:bg-gray-600",
+              "w-full py-6 text-lg font-medium rounded-full transition-all duration-300",
+              getButtonColor(),
+              recordingStatus === "recording" && "animate-pulse",
             )}
           >
-            {isRecording && !isPaused ? <MicOff size={20} /> : <Mic size={20} />}
-          </Button>
-
-          <Button
-            type="button"
-            onClick={sendRecording}
-            size="icon"
-            className="bg-gray-700 hover:bg-gray-600"
-            disabled={!audioBlob}
-          >
-            <Send size={20} />
+            {recordingStatus === "recording" ? (
+              <Mic size={24} className="mr-2 animate-pulse" />
+            ) : recordingStatus === "ready" ? (
+              <Send size={24} className="mr-2" />
+            ) : (
+              <Mic size={24} className="mr-2" />
+            )}
+            {getButtonText()}
           </Button>
         </div>
       </div>
