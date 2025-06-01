@@ -5,7 +5,7 @@ import VoiceCallInterface from "@/components/voice-call-interface"
 import TranscriptionPanel from "@/components/transcription-panel"
 import VoiceWidget from "@/components/voice-widget"
 import CodeInputModal from "@/components/code-input-modal"
-import { useSession } from "next-auth/react"
+import { signOut, useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import { openingPrompt } from "@/lib/prompts"
 
@@ -19,6 +19,7 @@ export default function Home() {
     const [callStatus, setCallStatus] = useState<"connecting" | "connected" | "ended">("connecting")
     const [isMuted, setIsMuted] = useState(false)
     const [elapsedTime, setElapsedTime] = useState(0)
+    const [selectedTopic, setSelectedTopic] = useState('React Native')
     const [isCodeModalOpen, setIsCodeModalOpen] = useState(false)
     const [showTranscription, setShowTranscription] = useState(false)
     const [audioUrl, setAudioUrl] = useState("")
@@ -35,6 +36,11 @@ export default function Home() {
         }>
     >([])
 
+    useEffect(() => {
+        console.log("Prompt =", prompts)
+    }, [prompts])
+
+
     const scrollAreaRef = useRef<HTMLDivElement>(null)
 
     useEffect(() => {
@@ -46,7 +52,21 @@ export default function Home() {
         }
     }, [messages])
 
-    const handleEndCall = () => setCallStatus("ended")
+    const handleEndCall = async () => {
+        setCallStatus("ended")
+        router.push("/")
+        // const question_answers = [];
+
+        // const data = {
+        //     qna: [{ question, answer }],
+        //     metadata: [{ userId: session?.user?.id, topic: selectedTopic }]
+        // };
+        // try {
+        //     await upsert(data);
+        // } catch (error) {
+        //     console.log("Upsert Error");
+        // }
+    }
     const handleToggleMute = () => setIsMuted((prev) => !prev)
     const handleToggleTranscription = () => setShowTranscription((prev) => !prev)
 
@@ -79,15 +99,42 @@ export default function Home() {
             if (!res.ok) throw new Error("API Error")
             const data = await res.json()
             handleAddMessage(data.text, false, 0, true)
-            // setAudioUrl(data.audioUrl)
-        } catch {
+            setAudioUrl(data.audioUrl)
+        } catch (err) {
+            console.log("err ==", err)
+            alert("Something went wrong.")
+        }
+    }
+
+    const upsert = async (data: any) => {
+        try {
+            const res = await fetch("/api/upsert", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(data),
+            })
+            if (!res.ok) throw new Error("API Error")
+        } catch (error) {
+            alert("Something went wrong.")
+        }
+    }
+
+    const retrieve = async (data: any) => {
+        try {
+            const res = await fetch("/api/upsert", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(data),
+            })
+            if (!res.ok) throw new Error("API Error")
+        } catch (error) {
             alert("Something went wrong.")
         }
     }
 
     const appendPrompt = async (newPrompt: object) => {
         const lastQuestion = { role: "assistant", content: messages[messages.length - 1].content };
-        await chat([...prompts, lastQuestion, newPrompt])
+        await chat([...prompts, lastQuestion, newPrompt]);
         setPrompts((pre: any[]) => [...pre, lastQuestion, newPrompt]);
     }
 
@@ -104,20 +151,20 @@ export default function Home() {
         }
     }
 
-    // useEffect(() => {
-    //     if (audioUrl) {
-    //         const audio = new Audio(audioUrl)
-    //         audio.play()
-    //         if (!hasShownTranscription.current) {
-    //             audio.addEventListener("ended", () => {
-    //                 if (!hasShownTranscription.current) {
-    //                     setShowTranscription(true)
-    //                     hasShownTranscription.current = true
-    //                 }
-    //             })
-    //         }
-    //     }
-    // }, [audioUrl])
+    useEffect(() => {
+        if (audioUrl) {
+            const audio = new Audio(audioUrl)
+            audio.play()
+            if (!hasShownTranscription.current) {
+                audio.addEventListener("ended", () => {
+                    if (!hasShownTranscription.current) {
+                        setShowTranscription(true)
+                        hasShownTranscription.current = true
+                    }
+                })
+            }
+        }
+    }, [audioUrl])
 
     useEffect(() => {
         let interval: NodeJS.Timeout
@@ -142,13 +189,36 @@ export default function Home() {
         if (!hasStarted.current) {
             hasStarted.current = true;
             (async () => {
+                // if (!session) {
+                //     signOut({ callbackUrl: "/onboardingFlow" });
+                // }
                 const res = await fetch(`/api/save-user?googleId=${session?.user?.id}`)
-                const data = await res.json()
-                startInterview(openingPrompt(data.technology))
-            })()
-
+                const data = await res.json();
+                const userProfile = {
+                    technology: data.technology,
+                    userProfile: {
+                        techStack: data.technology, experience: data.experienceLevel, currentRole: "Full Stack Developer",
+                        previousInteractions: "not available"
+                    },
+                    userName: "Vikram",
+                }
+                if (data) {
+                    setSelectedTopic(data.technology)
+                    startInterview(openingPrompt(userProfile));
+                } else {
+                    alert("User not found");
+                    // signOut({ callbackUrl: "/onboardingFlow" })
+                }
+            })();
         }
-    }, [])
+    }, []);
+
+    useEffect(() => {
+        if (status === "loading") return
+        if (!session) {
+            router.replace("/onboardingFlow")
+        }
+    }, [session, status, router]);
 
     return (
         <main className="min-h-screen bg-gradient-to-br from-gray-950 to-gray-950 text-gray-100">
