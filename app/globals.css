@@ -90,7 +90,7 @@
 
 .waveform-bar {
   flex: 1;
-  min-width: 2px;
+  min-width: 1px;
   border-radius: 1px;
   transition: height 0.2s ease;
 }
@@ -101,7 +101,7 @@
   }
 
   50% {
-    height: 80%;
+    height: 50%;
   }
 
   100% {
@@ -110,7 +110,7 @@
 }
 
 .waveform-bar {
-  animation: waveform-animation 1s ease infinite;
+  animation: waveform-animation 0.5s ease infinite;
 }
 
 /* Progress bar animation */

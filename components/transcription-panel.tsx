@@ -3,41 +3,58 @@
 import { useRef, useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Code, Mic, Send, Play, Pause } from "lucide-react"
+import { Code, Mic, Send } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
+import MarkdownComponent from "@/components/ui/mark-down-component";
+
+const CodeSnippet = ({ open }: { open: any }) => {
+  return (<button onClick={open} className="min-w-[120px] max-w-[220px] bg-gray-900 border border-yellow-500 rounded-lg p-3 mr-2 flex flex-col">
+    <div className="flex justify-start align-start items-center gap-2 mb-1 mt-1">
+      <Code size={18} className="text-yellow-400" />
+      <span className="text-xs text-yellow-300 font-semibold">Code Attached</span>
+    </div>
+  </button>)
+}
 
 interface Message {
   id: string
   sender: "interviewer" | "interviewee"
   content: string
   timestamp: Date
-  isCode?: boolean
-  isAudio?: boolean
-  audioDuration?: number
 }
 
 interface TranscriptionPanelProps {
   messages: Message[]
-  onOpenCodeModal: () => void
-  onAddMessage: (content: string, isAudio?: boolean, audioDuration?: number) => void,
-  appendPrompt: Function
+  onOpenCodeModal: (code: string) => void
+  onAddMessage: (
+    content: string,
+    isInterviewer: boolean,
+    id: number | false
+  ) => void,
+  appendPrompt: Function,
+  statusMsg: string | null,
+  callStatus: string,
+  recordingStatus: string,
+  setRecordingStatus: Function,
+  codeAttached: string | false
 }
 
 export default function TranscriptionPanel({
   messages,
   onOpenCodeModal,
   onAddMessage,
-  appendPrompt
+  appendPrompt,
+  statusMsg,
+  callStatus,
+  recordingStatus,
+  setRecordingStatus,
+  codeAttached
 }: TranscriptionPanelProps) {
   const scrollAreaRef = useRef<HTMLDivElement>(null)
   const [isRecording, setIsRecording] = useState(false)
   const [recordingTime, setRecordingTime] = useState(0)
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null)
-  const [recordingStatus, setRecordingStatus] = useState<"idle" | "recording" | "ready" | "sending" | "transcribing">(
-    "idle",
-  )
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const audioChunksRef = useRef<Blob[]>([])
   const timerRef = useRef<NodeJS.Timeout | null>(null)
@@ -94,8 +111,16 @@ export default function TranscriptionPanel({
           method: 'POST',
           body: formData,
         });
-        const data = await res.json()
-        onAddMessage(data.text)
+        const data = await res.json();
+        const code = `
+\`\`\`javascript
+${codeAttached}
+\`\`\``
+        if (codeAttached) {
+          onAddMessage(data.text + code, false, false);
+        } else {
+          onAddMessage(data.text, false, false)
+        }
         setAudioBlob(null)
         setRecordingTime(0)
         setRecordingStatus("idle")
@@ -106,6 +131,7 @@ export default function TranscriptionPanel({
         })
       }
     } catch (error) {
+      setRecordingStatus("idle")
       alert("SomeThing Went wrong send response again")
     }
   }
@@ -257,7 +283,6 @@ export default function TranscriptionPanel({
                       {message.sender === "interviewer" ? "TI" : "ME"}
                     </AvatarFallback>
                   </Avatar>
-
                   <div>
                     <div className="flex items-center gap-2 mb-1">
                       <span className="font-medium text-sm text-gray-300">
@@ -268,46 +293,9 @@ export default function TranscriptionPanel({
                       </span>
                     </div>
 
-                    {message.isCode ? (
-                      <Card className="bg-gray-800 border-gray-700 p-4 rounded-lg">
-                        <pre className="text-sm text-gray-300 font-mono whitespace-pre-wrap overflow-x-auto">
-                          <code>{message.content}</code>
-                        </pre>
-                      </Card>
-                    ) : message.isAudio ? (
-                      <Card className="bg-gray-800 border-gray-700 p-3 rounded-lg">
-                        <div className="flex items-center gap-3">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 rounded-full bg-gray-700 hover:bg-gray-600 text-gray-200"
-                            onClick={() => toggleAudioPlayback(message.id, message.content)}
-                          >
-                            {audioPlaying === message.id ? <Pause size={16} /> : <Play size={16} />}
-                          </Button>
-
-                          <div className="flex-1">
-                            <div className="h-4 bg-gray-700 rounded-full overflow-hidden">
-                              <div
-                                className={cn(
-                                  "h-full bg-gradient-to-r from-purple-500 to-purple-400 rounded-full",
-                                  audioPlaying === message.id ? "animate-pulse" : "",
-                                )}
-                                style={{ width: audioPlaying === message.id ? "100%" : "30%" }}
-                              ></div>
-                            </div>
-                          </div>
-
-                          <span className="text-xs text-gray-400">
-                            {message.audioDuration ? formatTime(message.audioDuration) : "00:00"}
-                          </span>
-                        </div>
-                      </Card>
-                    ) : (
-                      <div className="text-gray-200 leading-relaxed p-3 bg-gray-800 rounded-lg border border-gray-700">
-                        {message.content}
-                      </div>
-                    )}
+                    <div className="text-gray-200 leading-relaxed p-3 bg-gray-800 rounded-lg border border-gray-700">
+                      <MarkdownComponent blockMatch={message.content} />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -320,64 +308,90 @@ export default function TranscriptionPanel({
       <div className="mt-6">
         <div className="flex flex-col items-center gap-4">
           {/* Recording status indicator */}
-          {recordingStatus !== "idle" && (
-            <div className="w-full bg-gray-800 border border-gray-700 rounded-lg p-4 mb-2">
-              <div className="flex items-center justify-between">
-                <div className="text-sm font-medium text-gray-300">
-                  {recordingStatus === "recording" && "Recording..."}
-                  {recordingStatus === "ready" && "Ready to send"}
-                  {recordingStatus === "sending" && "Sending..."}
-                  {recordingStatus === "transcribing" && "Transcribing..."}
-                </div>
-                {recordingStatus === "recording" && <div className="text-gray-400">{formatTime(recordingTime)}</div>}
-              </div>
-
-              {/* Waveform visualization */}
-              {recordingStatus === "recording" && (
-                <div className="mt-3">
-                  <div className="waveform">
-                    {Array.from({ length: 40 }).map((_, i) => (
-                      <div
-                        key={i}
-                        className="waveform-bar bg-red-500"
-                        style={{
-                          animationDelay: `${i * 0.03}s`,
-                          height: `${Math.random() * 100}%`,
-                        }}
-                      ></div>
-                    ))}
+          <div className="w-full flex flex-row items-start">
+            {recordingStatus === "ready" && codeAttached && <CodeSnippet open={onOpenCodeModal} />}
+            {recordingStatus !== "idle" && (
+              <div className="flex-1 bg-gray-800 border border-gray-700 rounded-lg p-4 mb-2 relative">
+                {/* Cross button in the top left */}
+                {recordingStatus === "ready" && <button
+                  type="button"
+                  className="absolute top-4 right-3 text-gray-400 hover:text-gray-200 focus:outline-none"
+                  onClick={() => setRecordingStatus("idle")}
+                  aria-label="Close"
+                >
+                  <svg width="20" height="20" fill="none" viewBox="0 0 20 20">
+                    <path stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M5 5l10 10M15 5l-10 10" />
+                  </svg>
+                </button>}
+                <div className="flex items-center justify-between">
+                  <div className="text-sm font-medium text-gray-300">
+                    {recordingStatus === "recording" && "Listening..."}
+                    {recordingStatus === "ready" && "Ready to send"}
+                    {recordingStatus === "sending" && "Sending..."}
+                    {recordingStatus === "transcribing" && "Transcribing..."}
                   </div>
+                  {recordingStatus === "recording" && <div className="text-gray-400">{formatTime(recordingTime)}</div>}
                 </div>
-              )}
 
-              {/* Progress indicator for sending/transcribing */}
-              {(recordingStatus === "sending" || recordingStatus === "transcribing") && (
-                <div className="mt-3 w-full bg-gray-700 h-2 rounded-full overflow-hidden">
-                  <div className="h-full bg-blue-500 progress-bar"></div>
-                </div>
-              )}
-            </div>
-          )}
+                {/* Waveform visualization */}
+                {recordingStatus === "recording" && (
+                  <div className="mt-3">
+                    <div className="waveform">
+                      {Array.from({ length: 40 }).map((_, i) => (
+                        <div
+                          key={i}
+                          className="waveform-bar bg-red-500"
+                          style={{
+                            animationDelay: `${i * 0.03}s`,
+                            height: `${Math.random() * 100}%`,
+                          }}
+                        ></div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Progress indicator for sending/transcribing */}
+                {(recordingStatus === "sending" || recordingStatus === "transcribing") && (
+                  <div className="mt-3 w-full bg-gray-700 h-2 rounded-full overflow-hidden">
+                    <div className="h-full bg-blue-500 progress-bar"></div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* Main recording button */}
-          <Button
-            onClick={handleRecordButtonClick}
-            // disabled={callStatus !== "connected" || recordingStatus === "sending" || recordingStatus === "transcribing"}
-            className={cn(
-              "w-full py-6 text-lg font-medium rounded-full transition-all duration-300",
-              getButtonColor(),
-              recordingStatus === "recording" && "animate-pulse",
-            )}
-          >
-            {recordingStatus === "recording" ? (
-              <Mic size={24} className="mr-2 animate-pulse" />
-            ) : recordingStatus === "ready" ? (
-              <Send size={24} className="mr-2" />
-            ) : (
-              <Mic size={24} className="mr-2" />
-            )}
-            {getButtonText()}
-          </Button>
+          <div className="flex flex-row w-full gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onOpenCodeModal}
+              className="bg-gray-800 border-gray-700 hover:bg-gray-700 text-gray-100 flex-shrink-0"
+              aria-label="Add Code"
+            >
+              <Code size={22} className="mr-1" />
+              Code
+            </Button>
+            <Button
+              onClick={handleRecordButtonClick}
+              disabled={callStatus !== "connected" || recordingStatus === "sending" || recordingStatus === "transcribing"}
+              className={cn(
+                "w-full py-4 text-lg font-medium rounded-full transition-all duration-300",
+                getButtonColor(),
+                recordingStatus === "recording" && "animate-pulse",
+              )}
+            >
+              {recordingStatus === "recording" ? (
+                <Mic size={24} className="mr-2 animate-pulse" />
+              ) : recordingStatus === "ready" ? (
+                <Send size={24} className="mr-2" />
+              ) : (
+                <Mic size={24} className="mr-2" />
+              )}
+              {getButtonText()}
+            </Button>
+          </div>
         </div>
       </div>
     </div>
