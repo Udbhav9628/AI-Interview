@@ -69,7 +69,7 @@ export default async function Home() {
               <div className="flex flex-col justify-center space-y-4">
                 <div className="space-y-2">
                   <h1 className="text-3xl font-bold tracking-tighter sm:text-5xl xl:text-6xl/none">
-                    Master Tech Interviews with AI
+                    Master Tech Interviews with Emily AI
                   </h1>
                   <p className="max-w-[600px] text-muted-foreground md:text-xl">
                     Practice technical interviews with our AI that asks
@@ -355,6 +355,7 @@ export default async function Home() {
             </div>
             <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6 md:grid-cols-3 mt-12">
               <PricingCard
+                cardKey={1}
                 title="Basic"
                 price="Free"
                 description="Perfect for trying out the platform"
@@ -368,6 +369,7 @@ export default async function Home() {
                 buttonVariant="outline"
               />
               <PricingCard
+                cardKey={2}
                 title="Pro"
                 price="$29"
                 period="per month"
@@ -384,6 +386,7 @@ export default async function Home() {
                 highlighted={true}
               />
               <PricingCard
+                cardKey={3}
                 title="Team"
                 price="$99"
                 period="per month"

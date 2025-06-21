@@ -8,7 +8,7 @@ export async function POST(req: NextRequest) {
   try {
     const {
       queryText,
-      topK = 5,
+      topK = 3,
       userId,
       topic,
     } = (await req.json()) as {

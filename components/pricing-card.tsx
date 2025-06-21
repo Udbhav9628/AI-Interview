@@ -1,9 +1,14 @@
-import { Check } from "lucide-react"
+"use client"
+
+import { Check, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
+import { useRouter } from "next/navigation"
+import { useState } from "react"
 
 interface PricingCardProps {
+  cardKey: number
   title: string
   price: string
   period?: string
@@ -15,6 +20,7 @@ interface PricingCardProps {
 }
 
 export default function PricingCard({
+  cardKey,
   title,
   price,
   period,
@@ -24,12 +30,69 @@ export default function PricingCard({
   buttonVariant = "default",
   highlighted = false,
 }: PricingCardProps) {
+  const router = useRouter();
+
+  const [loader, setLoader] = useState(false)
+
+  const handlePayment = async () => {
+    try {
+      setLoader(true);
+      const amount = 5;
+      const res = await fetch('/api/payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount }),
+      });
+      const order = await res.json();
+
+      const options = {
+        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
+        amount: order.amount,
+        currency: order.currency,
+        name: 'Your Company',
+        description: 'Test Transaction',
+        order_id: order.id,
+        handler: (response: any) => {
+          alert('Payment success: ' + response.razorpay_payment_id);
+        },
+        prefill: {
+          name: 'Customer Name',
+          email: 'customer@example.com',
+        },
+        theme: { color: '#3399cc' },
+      };
+
+      const rz = new (window as any).Razorpay(options);
+      rz.open();
+    } catch (error) {//TODO: Handles all catch err
+      console.log("Payment err", error)
+    } finally {
+      setLoader(false)
+    }
+  };
+
+  const onClick = (index: number) => {
+    console.log("In it -", index)
+    switch (index) {
+      case 1:
+        //TODO: //Implement all the check here for the Free account - if free credits used etc, nudge for payment if so?
+        router.push("/voiceCall")
+        break;
+      case 2:
+        handlePayment()
+        break;
+      case 2:
+        handlePayment()
+        break;
+
+    }
+  }
   return (
     <Card
       className={cn(
         "flex flex-col justify-between transition-all",
         highlighted &&
-          "border-primary shadow-md relative before:absolute before:inset-0 before:rounded-lg before:border-2 before:border-primary before:content-[''] before:-z-10 before:translate-x-2 before:translate-y-2",
+        "border-primary shadow-md relative before:absolute before:inset-0 before:rounded-lg before:border-2 before:border-primary before:content-[''] before:-z-10 before:translate-x-2 before:translate-y-2",
       )}
     >
       <div>
@@ -53,7 +116,15 @@ export default function PricingCard({
         </CardContent>
       </div>
       <CardFooter className="pt-4">
-        <Button variant={buttonVariant} className="w-full">
+        <Button
+          variant={buttonVariant}
+          className="w-full flex items-center justify-center"
+          onClick={() => onClick(cardKey)}
+          disabled={loader}
+        >
+          {loader ? (
+            <Loader2 className="animate-spin h-5 w-5 mr-2" />
+          ) : null}
           {buttonText}
         </Button>
       </CardFooter>

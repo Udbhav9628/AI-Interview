@@ -26,14 +26,13 @@ export async function POST(req: NextRequest) {
 
     const vectorStore = await getEdgeVectorStore(userId);
 
-    const docs: Document[] = qna.map(({ question, answer }, i) => {
-      const meta = metadata[i] || {};
+    const docs: Document[] = qna.map(({ question, answer }) => {
+      const meta = metadata || {};
 
       return new Document({
-        pageContent: `Q: ${question}\nA: ${answer}`, // for semantic embedding
+        pageContent: `${question}`, // for semantic embedding
         metadata: {
           ...meta,
-          question,
           answer,
         },
       });

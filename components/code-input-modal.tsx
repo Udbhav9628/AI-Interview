@@ -1,24 +1,22 @@
 "use client"
 
-import { useState } from "react"
+import MonacoEditor from "@monaco-editor/react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
-import { Textarea } from "@/components/ui/textarea"
+import { Button } from "@/components/ui/button";
 
 interface CodeInputModalProps {
   isOpen: boolean
   onClose: () => void
   onSubmit: (code: string) => void
+  recordingStatus: string,
+  codeAttached: string | false,
+  onChange: (code: string) => void
+  onCancel: () => void
 }
 
-export default function CodeInputModal({ isOpen, onClose, onSubmit }: CodeInputModalProps) {
-  const [code, setCode] = useState("")
-
+export default function CodeInputModal({ isOpen, onClose, onSubmit, recordingStatus, codeAttached, onChange, onCancel }: CodeInputModalProps) {
   const handleSubmit = () => {
-    if (code.trim()) {
-      onSubmit(code)
-      setCode("")
-    }
+    onSubmit(codeAttached)
   }
 
   return (
@@ -28,21 +26,37 @@ export default function CodeInputModal({ isOpen, onClose, onSubmit }: CodeInputM
           <DialogTitle>Add Code Snippet</DialogTitle>
         </DialogHeader>
 
-        <div className="mt-4">
-          <Textarea
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            placeholder="// Write your code here..."
-            className="min-h-[300px] font-mono bg-gray-900 border-gray-700 focus-visible:ring-gray-500"
-          />
+        <div className="flex flex-col gap-6">
+          <div className="rounded-lg overflow-hidden border border-gray-700 shadow-sm p-2 bg-black">
+            <MonacoEditor
+              height="300px"
+              defaultLanguage="javascript"
+              theme="hc-black"
+              value={codeAttached}
+              defaultValue={codeAttached}
+              onChange={(value) => onChange(value ?? "")}
+              onMount={(editor) => editor.focus()}
+              options={{
+                fontSize: 14,
+                minimap: { enabled: true },
+                fontFamily: "Fira Mono, monospace",
+                scrollBeyondLastLine: false,
+                wordWrap: "on",
+                scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6 },
+                overviewRulerBorder: false,
+                renderLineHighlight: "none",
+                lineNumbersMinChars: 3,
+              }}
+            />
+          </div>
         </div>
 
         <DialogFooter className="mt-4">
-          <Button variant="outline" onClick={onClose} className="border-gray-600">
+          <Button variant="outline" onClick={onCancel} className="border-gray-600">
             Cancel
           </Button>
           <Button onClick={handleSubmit} className="bg-gray-700 hover:bg-gray-600">
-            Add Code
+            {recordingStatus !== "idle" ? "Attach Code" : "Send Code"}
           </Button>
         </DialogFooter>
       </DialogContent>
