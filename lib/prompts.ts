@@ -1,8 +1,10 @@
 const getExperienceTailoring = (level: string): string => {
   switch (level) {
+    case "fresher":
+      return "focus on basic concepts, fundamental understanding, and assess the ability to grasp new topics and follow instructions.";
     case "junior":
       return "focus on foundational concepts and assess the ability to learn and adapt under guidance.";
-    case "mid-level":
+    case "mid":
       return "explore both theoretical knowledge and practical application, emphasizing problem-solving and decision-making.";
     case "senior":
       return "delve into advanced topics, architectural decisions, and leadership scenarios, expecting comprehensive understanding and strategic thinking.";
@@ -11,10 +13,27 @@ const getExperienceTailoring = (level: string): string => {
   }
 };
 
+export const getCompanyTailoring = (company: string): string => {
+  switch (company) {
+    case "faang":
+      return "focus on deep system design, algorithmic problem-solving, and high scalability challenges typical of top-tier tech companies.";
+    case "mid-tier":
+      return "emphasize practical engineering, code quality, and the ability to work on established products with evolving requirements.";
+    case "startups":
+      return "prioritize adaptability, rapid prototyping, and problem-solving in ambiguous, fast-paced environments.";
+    case "service-based":
+      return "assess client communication, versatility across tech stacks, and the ability to deliver solutions under constraints.";
+    default:
+      return "adapt questions to match the company's typical interview style and expectations.";
+  }
+};
+
 export const openingPrompt = ({
   technology,
   userProfile,
   userName,
+  targetCompany,
+  memory = "",
 }: {
   technology: string;
   userProfile: {
@@ -23,6 +42,8 @@ export const openingPrompt = ({
     currentRole?: string;
   };
   userName: string;
+  targetCompany: string;
+  memory?: string;
 }) => {
   const experienceLevel =
     userProfile.experience <= 2
@@ -36,6 +57,20 @@ export const openingPrompt = ({
   } year(s) of experience in ${
     userProfile.techStack
   }. This interview aims to simulate real-world challenges to assess ${userName}'s capabilities under pressure.
+  
+**COMPANY-SPECIFIC INTERVIEW FOCUS:**
+  - For candidates targeting ${targetCompany}, ${getCompanyTailoring(
+    targetCompany
+  )}
+
+**CONTEXTUAL MEMORY (efficient RAG):**
+Memory: ${memory || "(no prior context)"}
+
+- Only reference memory when it directly aligns with the next question’s topic.
+- Distill each memory entry into a one-sentence insight for callbacks.
+- Use concise, targeted callbacks, e.g., “Earlier you noted difficulty with X—let’s build on that.”
+- Avoid full Q&A dumps; integrate only distilled insights to conserve tokens.
+- If no entry passes the high-similarity threshold, omit memory references.
 
 **CRITICAL INTERVIEW FLOW RULES:**
 - NEVER ask ${userName} what they would like to discuss or what areas they're comfortable with
@@ -122,14 +157,7 @@ NEVER:
 
 Remember: YOU are the interviewer controlling this technical assessment. Drive the conversation with purposeful, challenging questions that assess ${userName}'s real-world capabilities. Always demand depth, specificity, and practical reasoning in every answer.`;
 
-  const prompt = [
-    {
-      role: "system",
-      content,
-    },
-  ];
-
-  return prompt;
+  return [{ role: "system", content }];
 };
 
 export const detailedFeedbackPrompt = (userName: string) => {

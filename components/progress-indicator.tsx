@@ -21,13 +21,12 @@ export default function ProgressIndicator({ steps, currentStep }: ProgressIndica
           return (
             <div key={step.id} className="flex flex-col items-center relative z-10">
               <div
-                className={`flex items-center justify-center w-10 h-10 rounded-full border-2 ${
-                  isCompleted
+                className={`flex items-center justify-center w-10 h-10 rounded-full border-2 ${isCompleted
                     ? "bg-black border-black text-white"
                     : isActive
                       ? "border-black bg-white text-black"
                       : "border-gray-300 bg-white text-gray-300"
-                }`}
+                  }`}
               >
                 {isCompleted ? <CheckCircle className="w-6 h-6" /> : <span>{index + 1}</span>}
               </div>

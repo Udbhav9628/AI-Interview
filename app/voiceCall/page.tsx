@@ -183,7 +183,10 @@ ${code}
             try {
                 const data = {
                     qna: upsertTrack.current,
-                    metadata: { userId: session?.user?.id, topic: selectedTopic },
+                    metadata: {
+                        userId: session?.user?.id,
+                        // topic: selectedTopic
+                    },
                     userId: session?.user?.id
                 }
                 await upsert(data);
@@ -198,22 +201,32 @@ ${code}
         const data = {
             queryText: question,
             userId: session?.user?.id,
-            topic: selectedTopic,
+            // topic: selectedTopic,
         }
         const res = await retrieve(data);
         const queriedText = await res.json();
-        const formedPrompts: Array<{ role: string; content: string }> = [];
-        queriedText.results.forEach((item: Object) => {
-            formedPrompts.push({
-                role: "assistant",
-                content: item?.pageContent,
-            })
-            formedPrompts.push({
-                role: "user",
-                content: item?.metadata?.answer,
-            });
-        })
-        setPrompts((pre: any[]) => [pre[0], ...formedPrompts, ...pre.slice(1, pre.length)]);
+        const memoryInsights = queriedText.results.map((item: { pageContent: string; metadata: { answer: string } }, idx: number) => {
+            const q = item?.pageContent?.trim();
+            const a = item?.metadata?.answer?.trim();
+            return `${idx + 1}. Vikram answered: "${a}" when asked: "${q}"`;
+        });
+        const memory = memoryInsights.join('\n');
+
+        const userProfile = {
+            technology: selectedTopic,
+            userProfile: {
+                techStack: selectedTopic, experience: 2,
+            },
+            userName: "Vikram",
+            targetCompany: "faang",
+            memory,
+        }
+
+        const ragIncludedInSystemPrompt = openingPrompt(userProfile);
+        setPrompts((pre: any[]) => [
+            ...ragIncludedInSystemPrompt, // <-- flatten the array
+            ...pre.slice(1)
+        ]);
     }
 
     const appendPrompt = async (newPrompt: { role: string; content: string }) => {
@@ -234,8 +247,8 @@ ${code}
         }
 
         await startChatStream([...prompts, lastQuestion, newPrompt])
-        if (prompts?.length > 3) {
-            setPrompts((pre: any[]) => [pre[0], ...pre.slice(pre.length - 3, pre.length), lastQuestion, newPrompt]);
+        if (prompts?.length > 5) {
+            setPrompts((pre: any[]) => [pre[0], ...pre.slice(pre.length - 5, pre.length), lastQuestion, newPrompt]);
         } else {
             setPrompts((pre: any[]) => [...pre, lastQuestion, newPrompt]);
         }
@@ -407,10 +420,12 @@ ${code}
                 const userProfile = {
                     technology: data.technology,
                     userProfile: {
-                        techStack: data.technology, experience: data.experienceLevel, currentRole: "Full Stack Developer",
+                        techStack: data.technology, experience: 2,
                     },
                     userName: "Vikram",
+                    targetCompany: "faang"
                 }
+                setSelectedTopic(data.technology)
                 if (data) {
                     startInterview(openingPrompt(userProfile));
                     setUserProfile(userProfile);

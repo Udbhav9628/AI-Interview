@@ -4,16 +4,11 @@ import { getEdgeVectorStore } from "@/lib/edgeVectorStore";
 
 export const runtime = "nodejs";
 
-// Expected request body shape:
-// {
-//   "qna": [{ question: "What is React?", answer: "React is a JS library..." }, ...],
-//   "metadata": [{ userId: "user123", topic: "React" }, ...]
-// }
 export async function POST(req: NextRequest) {
   try {
     const { qna, metadata, userId } = (await req.json()) as {
       qna: { question: string; answer: string }[];
-      metadata: { userId: string; topic: string }[];
+      metadata: { userId: string }[];
       userId: string;
     };
 
