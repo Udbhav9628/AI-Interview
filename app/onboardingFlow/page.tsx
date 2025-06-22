@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { ChevronLeft, ChevronRight, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -11,17 +11,26 @@ import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import ProgressIndicator from "@/components/progress-indicator"
 import SettingsReminder from "@/components/settings-reminder"
+import TargetCompanySelection from "@/components/steps/target-company-selection"
 
 export default function OnboardingFlow() {
     const { data: session } = useSession()
     const router = useRouter()
     const [currentStep, setCurrentStep] = useState(0)
     const [userData, setUserData] = useState({
-        technologies: "",
+        technologies: [] as string[],
         experienceLevel: "",
+        targetCompany: ""
     })
 
+    console.log("userData =", userData)
+
     const steps = [
+        {
+            id: "signup",
+            title: "Sign Up",
+            component: <GoogleSignUp />,
+        },
         {
             id: "technology",
             title: "Technology",
@@ -33,9 +42,9 @@ export default function OnboardingFlow() {
             component: <ExperienceSelection experienceLevel={userData.experienceLevel} setUserData={setUserData} />,
         },
         {
-            id: "signup",
-            title: "Sign Up",
-            component: <GoogleSignUp />,
+            id: "targetCompany",
+            title: "Company",
+            component: <TargetCompanySelection targetCompany={userData.targetCompany} setUserData={setUserData} />,
         },
     ]
 
@@ -80,10 +89,20 @@ export default function OnboardingFlow() {
 
     const isLastStep = currentStep === steps.length - 1
     const isFirstStep = currentStep === 0
+    const isSecondStep = currentStep === 1
+    const isThirdStep = currentStep === 2
     const isSignedIn = !!session
 
-    // Disable next button on first step if not signed in
-    const isNextDisabled = isFirstStep && !isSignedIn
+    const { technologies, experienceLevel, targetCompany } = userData
+
+    const isNextDisabled = useMemo(() => {
+        return (
+            (isFirstStep && !isSignedIn) ||
+            (isSecondStep && technologies.length === 0) ||
+            (isThirdStep && experienceLevel.length === 0) ||
+            (isLastStep && targetCompany.length === 0)
+        )
+    }, [isFirstStep, isSignedIn, isSecondStep, technologies, experienceLevel, isThirdStep, isLastStep, targetCompany])
 
     return (
         <div className="flex flex-col items-center justify-center min-h-screen px-4 py-12 bg-white">
@@ -113,17 +132,16 @@ export default function OnboardingFlow() {
 
                     <div className="flex justify-between mt-8">
                         <Button
-                            variant="outline"
                             onClick={handleBack}
                             disabled={isFirstStep}
-                            className="border-black text-black hover:bg-gray-100"
+                            className="bg-black text-white hover:bg-gray-800 disabled:bg-gray-300"
                         >
                             <ChevronLeft className="w-4 h-4 mr-2" />
                             Back
                         </Button>
                         <Button
                             onClick={handleNext}
-                            // disabled={isNextDisabled}//Not Disable For Now
+                            disabled={isNextDisabled}
                             className="bg-black text-white hover:bg-gray-800 disabled:bg-gray-300"
                         >
                             {isLastStep ? (
