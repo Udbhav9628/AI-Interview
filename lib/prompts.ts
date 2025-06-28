@@ -39,7 +39,6 @@ export const openingPrompt = ({
   userProfile: {
     techStack: string;
     experience: number;
-    currentRole?: string;
   };
   userName: string;
   targetCompany: string;
