@@ -201,30 +201,30 @@ ${code}
         const data = {
             queryText: question,
             userId: session?.user?.id,
-            // topic: selectedTopic,
         }
         const res = await retrieve(data);
         const queriedText = await res.json();
         const memoryInsights = queriedText.results.map((item: { pageContent: string; metadata: { answer: string } }, idx: number) => {
             const q = item?.pageContent?.trim();
             const a = item?.metadata?.answer?.trim();
-            return `${idx + 1}. Vikram answered: "${a}" when asked: "${q}"`;
+            return `${idx + 1}. ${userProfile?.name || "You"} answered: "${a}" when asked: "${q}"`;
         });
         const memory = memoryInsights.join('\n');
 
-        const userProfile = {
-            technology: selectedTopic,
-            userProfile: {
-                techStack: selectedTopic, experience: 2,
-            },
-            userName: "Vikram",
-            targetCompany: "faang",
-            memory,
-        }
+        if (!userProfile) return; // Wait for profile to load
 
-        const ragIncludedInSystemPrompt = openingPrompt(userProfile);
+        const ragIncludedInSystemPrompt = openingPrompt({
+            technology: userProfile.technology?.[0],
+            userProfile: {
+                techStack: userProfile.technology?.join(", ") || "",
+                experience: userProfile.experienceLevel,
+            },
+            userName: userProfile.name,
+            targetCompany: userProfile.targetCompany || "",
+            memory,
+        });
         setPrompts((pre: any[]) => [
-            ...ragIncludedInSystemPrompt, // <-- flatten the array
+            ...ragIncludedInSystemPrompt,
             ...pre.slice(1)
         ]);
     }
@@ -417,28 +417,35 @@ ${code}
             (async () => {
                 const res = await fetch(`/api/save-user?googleId=${session?.user?.id}`)
                 const data = await res.json();
-                const userProfile = {
+                // Use all dynamic fields from Firebase
+                const userProfileData = {
+                    email: data.email,
+                    experienceLevel: data.experienceLevel,
+                    image: data.image,
+                    name: data.name,
                     technology: data.technology,
-                    userProfile: {
-                        techStack: data.technology, experience: 2,
-                    },
-                    userName: "Vikram",
-                    targetCompany: "faang"
-                }
-                setSelectedTopic(data.technology)
+                    targetCompany: data.targetCompany,
+                };
+                setSelectedTopic(data.technology?.[0]);
                 if (data) {
-                    startInterview(openingPrompt(userProfile));
-                    setUserProfile(userProfile);
+                    startInterview(
+                        openingPrompt({
+                            technology: userProfileData.technology?.[0],
+                            userProfile: {
+                                techStack: userProfileData.technology?.join(", ") || "",
+                                experience: userProfileData.experienceLevel,
+                            },
+                            userName: userProfileData.name,
+                            targetCompany: userProfileData.targetCompany || "",
+                            memory: "",
+                        })
+                    );
+                    setUserProfile(userProfileData);
                 } else {
                     alert("User not found");
                 }
             })();
         }
-        return () => {
-            // if (abortControllerRef?.current) {
-            //     abortControllerRef?.current.abort();
-            // }
-        };
     }, [session]);
 
     useEffect(() => {

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import Razorpay from "razorpay";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "../auth/[...nextauth]/route";
 
 const razor = new Razorpay({
   key_id: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID!,
@@ -7,12 +9,20 @@ const razor = new Razorpay({
 });
 
 export async function POST(req: Request) {
+  const session = await getServerSession(authOptions);
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   const { amount } = await req.json();
   try {
     const order = await razor.orders.create({
       amount: amount * 100,
       currency: "INR",
       receipt: "receipt_" + Date.now(),
+      payment_capture: true,
+      notes: {
+        userId: session.user.id,
+      },
     });
     return NextResponse.json(order);
   } catch {

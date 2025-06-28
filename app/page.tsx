@@ -15,48 +15,127 @@ import PricingCard from "@/components/pricing-card";
 import FaqAccordion from "@/components/faq-accordion";
 import { getServerSession } from "next-auth";
 import { authOptions } from "./api/auth/[...nextauth]/route";
+import { Dialog, DialogContent, DialogTrigger, DialogTitle } from "@/components/ui/dialog";
 
 export default async function Home() {
   const session = await getServerSession(authOptions);
+
+  function getInitials(name: string) {
+    return name
+      .split(" ")
+      .map((n) => n[0])
+      .slice(0, 2)
+      .join("")
+      .toUpperCase();
+  }
+
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <div className="container flex h-16 items-center justify-between">
+        <div className="container relative flex h-16 items-center justify-between">
           <div className="flex items-center gap-2 font-bold text-xl">
             <Code className="h-6 w-6 text-primary" />
             <span>TechInterviewAI</span>
           </div>
-          <nav className="hidden md:flex gap-6">
-            <Link
-              href="#features"
-              className="text-sm font-medium hover:text-primary"
-            >
-              Features
-            </Link>
-            <Link
-              href="#how-it-works"
-              className="text-sm font-medium hover:text-primary"
-            >
-              How It Works
-            </Link>
-            <Link
-              href="#pricing"
-              className="text-sm font-medium hover:text-primary"
-            >
-              Pricing
-            </Link>
-            <Link
-              href="#faq"
-              className="text-sm font-medium hover:text-primary"
-            >
-              FAQ
-            </Link>
+          <nav className="hidden md:flex gap-6 absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+            <Link href="#features" className="text-sm font-medium hover:text-primary">Features</Link>
+            <Link href="#how-it-works" className="text-sm font-medium hover:text-primary">How It Works</Link>
+            <Link href="#pricing" className="text-sm font-medium hover:text-primary">Pricing</Link>
+            <Link href="#faq" className="text-sm font-medium hover:text-primary">FAQ</Link>
           </nav>
           <div className="flex items-center gap-4">
-            <Button variant="outline" size="sm">
-              Log in
-            </Button>
-            <Button size="sm">Sign up</Button>
+            {session ? (
+              <Dialog>
+                <DialogTrigger asChild>
+                  <button
+                    className="h-10 w-10 rounded-full border border-border bg-background hover:shadow-sm transition flex items-center justify-center"
+                    aria-label="Open profile menu"
+                  >
+                    {session.user.image ? (
+                      <img
+                        src={session.user.image}
+                        alt={session.user.name || "Profile"}
+                        className="h-9 w-9 rounded-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-sm font-medium text-muted-foreground">
+                        {getInitials(session.user?.name || "U")}
+                      </span>
+                    )}
+                  </button>
+                </DialogTrigger>
+
+                <DialogContent className="w-96 rounded-2xl shadow-xl border border-border p-6">
+                  <DialogTitle className="sr-only">Profile</DialogTitle>
+
+                  <div className="flex flex-col items-center text-center gap-3">
+                    <div className="relative h-20 w-20 rounded-full overflow-hidden bg-muted flex items-center justify-center text-2xl font-semibold text-primary">
+                      {session.user.image ? (
+                        <img
+                          src={session.user.image}
+                          alt={session.user.name || "Profile"}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        getInitials(session.user?.name || "U")
+                      )}
+                    </div>
+
+                    <div className="text-lg font-semibold">{session.user?.name}</div>
+                    <div className="text-sm text-muted-foreground">{session.user?.email}</div>
+                  </div>
+
+                  <div className="mt-4 border-t border-border pt-4 flex flex-col items-center gap-1">
+                    {(() => {
+                      const credits = 0;
+                      return (
+                        <>
+                          <div className="text-xl font-bold text-primary">${credits.toFixed(2)}</div>
+                          <div className="text-xs text-muted-foreground">
+                            Balance • 1 session = <span className="text-primary font-medium">$0.20</span>
+                          </div>
+                          {credits <= 0.01 && (
+                            <div className="mt-3 w-full text-center">
+                              <p className="text-xs text-orange-500 font-medium">
+                                Low balance! Please add credits to continue.
+                              </p>
+                              <Link href="#pricing" className="block mt-2">
+                                <Button className="w-full" variant="default">
+                                  Add Credits
+                                </Button>
+                              </Link>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </div>
+
+                  <div className="mt-6 flex flex-col gap-2">
+                    <Link href="/profile" className="w-full">
+                      <Button variant="ghost" className="w-full justify-start">
+                        Your Profile
+                      </Button>
+                    </Link>
+                    <form action="/api/auth/signout" method="POST" className="w-full">
+                      <Button
+                        type="submit"
+                        variant="ghost"
+                        className="w-full justify-start text-muted-foreground hover:text-foreground"
+                      >
+                        Logout
+                      </Button>
+                    </form>
+                  </div>
+                </DialogContent>
+              </Dialog>
+            ) : (
+              <>
+                <Link href="/onboardingFlow" passHref>
+                  <Button size="sm">Get Started</Button>
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -356,49 +435,42 @@ export default async function Home() {
             <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6 md:grid-cols-3 mt-12">
               <PricingCard
                 cardKey={1}
-                title="Basic"
+                title="Free"
                 price="Free"
-                description="Perfect for trying out the platform"
+                description="3 interview sessions per month. All features included, just a session limit."
                 features={[
-                  "5 practice interviews per month",
-                  "Basic theoretical questions",
-                  "Limited coding challenges",
-                  "Basic feedback",
+                  "3 interview sessions/month",
+                  "All question types & feedback",
+                  "Full access to platform features",
                 ]}
                 buttonText="Get Started"
                 buttonVariant="outline"
               />
               <PricingCard
                 cardKey={2}
-                title="Pro"
-                price="$29"
-                period="per month"
-                description="Most popular for serious job seekers"
+                title="5 Sessions"
+                price="$1"
+                description="Get 5 interview sessions. All features included."
                 features={[
-                  "Unlimited practice interviews",
-                  "Advanced theoretical questions",
-                  "Full coding challenge library",
-                  "Detailed performance feedback",
-                  "Company-specific preparation",
+                  "5 interview sessions",
+                  "All question types & feedback",
+                  "Full access to platform features",
                 ]}
-                buttonText="Start Pro Plan"
+                buttonText="Buy 5 Sessions"
                 buttonVariant="default"
                 highlighted={true}
               />
               <PricingCard
                 cardKey={3}
-                title="Team"
-                price="$99"
-                period="per month"
-                description="For bootcamps and study groups"
+                title="Unlimited"
+                price="$10"
+                description="Unlimited interview sessions for a month. All features included."
                 features={[
-                  "Everything in Pro plan",
-                  "Up to 5 team members",
-                  "Team performance analytics",
-                  "Collaborative practice sessions",
-                  "Priority support",
+                  "Unlimited interview sessions",
+                  "All question types & feedback",
+                  "Full access to platform features",
                 ]}
-                buttonText="Contact Sales"
+                buttonText="Go Unlimited"
                 buttonVariant="outline"
               />
             </div>

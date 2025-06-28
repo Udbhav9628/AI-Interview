@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { cn } from "@/lib/utils"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
+import { useSession } from "next-auth/react";
 
 interface PricingCardProps {
   cardKey: number
@@ -32,13 +33,13 @@ export default function PricingCard({
 }: PricingCardProps) {
   const router = useRouter();
 
+  const { data: session } = useSession();
   const [loader, setLoader] = useState(false)
 
-  const handlePayment = async () => {
+  const handlePayment = async (amount: number) => {
     try {
       setLoader(true);
-      const amount = 5;
-      const res = await fetch('/api/payment', {
+      const res = await fetch('/api/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ amount }),
@@ -56,8 +57,8 @@ export default function PricingCard({
           alert('Payment success: ' + response.razorpay_payment_id);
         },
         prefill: {
-          name: 'Customer Name',
-          email: 'customer@example.com',
+          name: session?.user?.name || 'Customer Name',
+          email: session?.user?.email || 'customer@example.com',
         },
         theme: { color: '#3399cc' },
       };
@@ -79,10 +80,10 @@ export default function PricingCard({
         router.push("/voiceCall")
         break;
       case 2:
-        handlePayment()
+        handlePayment(250)
         break;
       case 2:
-        handlePayment()
+        handlePayment(500)
         break;
 
     }
