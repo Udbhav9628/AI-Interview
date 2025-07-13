@@ -4,7 +4,6 @@ import { useMemo, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { ChevronLeft, ChevronRight, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import GoogleSignUp from "@/components/steps/google-sign-up"
 import TechnologySelection from "@/components/steps/technology-selection"
 import ExperienceSelection from "@/components/steps/experience-selection"
 import { useSession } from "next-auth/react"
@@ -23,14 +22,7 @@ export default function OnboardingFlow() {
         targetCompany: ""
     })
 
-    console.log("userData =", userData)
-
     const steps = [
-        {
-            id: "signup",
-            title: "Sign Up",
-            component: <GoogleSignUp />,
-        },
         {
             id: "technology",
             title: "Technology",
@@ -53,12 +45,13 @@ export default function OnboardingFlow() {
             setCurrentStep(currentStep + 1)
         } else {
             const payload = {
-                googleId: session?.user?.id,
+                googleId: (session?.user as any)?.id,
                 email: session?.user?.email,
                 name: session?.user?.name,
                 image: session?.user?.image,
                 technology: userData.technologies,
                 experienceLevel: userData.experienceLevel,
+                targetCompany: userData.targetCompany,
             }
 
             try {
@@ -74,7 +67,7 @@ export default function OnboardingFlow() {
                     return
                 }
                 // Success, redirect
-                router.push("/voiceCall")
+                router.push("/")
             } catch (err) {
                 alert("Something went wrong saving your data.")
             }

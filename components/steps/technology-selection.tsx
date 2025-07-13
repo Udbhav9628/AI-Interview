@@ -13,7 +13,7 @@ interface Technology {
 }
 
 interface TechnologySelectionProps {
-  selectedTechnologies: string
+  selectedTechnologies: string[]
   setUserData: React.Dispatch<
     React.SetStateAction<{
       technologies: string[]

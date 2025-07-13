@@ -7,9 +7,9 @@ import VoiceWidget from "@/components/voice-widget"
 import CodeInputModal from "@/components/code-input-modal"
 import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
-import { endingNotePrompt, openingPrompt } from "@/lib/prompts"
+import { detailedFeedbackPrompt, openingPrompt } from "@/lib/prompts"
 
-const timeOutTime = 180; //Sec
+const timeOutTime = 60; //Sec
 
 type StreamMessage =
     | { type: "status"; message: string }
@@ -211,7 +211,7 @@ ${code}
         });
         const memory = memoryInsights.join('\n');
 
-        if (!userProfile) return; // Wait for profile to load
+        if (!userProfile) return;
 
         const ragIncludedInSystemPrompt = openingPrompt({
             technology: userProfile.technology?.[0],
@@ -230,7 +230,6 @@ ${code}
     }
 
     const appendPrompt = async (newPrompt: { role: string; content: string }) => {
-        console.log("In chat ===", elapsedTime)
         if (elapsedTime >= timeOutTime) {
             await feedback();
             return;
@@ -268,7 +267,7 @@ ${code}
         }
     }
 
-    const startChatStream = async (prompt: any) => {
+    const startChatStream = async (prompt: any, feedback = false) => {
         const controller = new AbortController();
         abortControllerRef.current = controller;
 
@@ -284,7 +283,7 @@ ${code}
             method: "POST",
             headers: { "Content-Type": "application/json" },
             signal: controller.signal,
-            body: JSON.stringify({ prompt }),
+            body: JSON.stringify({ prompt, feedback }),
         })
             .then(async (res) => {
                 if (!res.ok) {
@@ -349,7 +348,6 @@ ${code}
             })
             .catch((err) => {
                 if (controller.signal.aborted) {
-                    console.log("Fetch aborted");
                 } else {
                     console.error("Fetch error:", err);
                     setStatusMsg(`Connection error: ${err}`);
@@ -358,10 +356,9 @@ ${code}
     }
 
     const feedback = async () => {
-        console.log("In here ===", feedback)
         if (isEnded.current) return;
         isEnded.current = true;
-        const endingSystemPrompt = endingNotePrompt("Vikram");
+        const endingSystemPrompt = detailedFeedbackPrompt("Vikram");
         const entireConversation: { role: string; content: string }[] = [endingSystemPrompt]
         messages.forEach(item => {
             if (item.sender === "interviewer") {
@@ -376,7 +373,7 @@ ${code}
                 })
             }
         })
-        await startChatStream(entireConversation);
+        await startChatStream(entireConversation, true);
     }
 
     const openCode = (code: string) => {
@@ -407,7 +404,7 @@ ${code}
     useEffect(() => {
         if (status === "loading") return
         if (!session) {
-            router.replace("/onboardingFlow")
+            router.replace("/getstarted")
         }
     }, [session, status, router])
 
@@ -451,7 +448,7 @@ ${code}
     useEffect(() => {
         if (status === "loading") return
         if (!session) {
-            router.replace("/onboardingFlow")
+            router.replace("/getstarted")
         }
     }, [session, status, router]);
 

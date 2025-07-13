@@ -34,10 +34,14 @@ export default function PricingCard({
   const router = useRouter();
 
   const { data: session } = useSession();
-  const [loader, setLoader] = useState(false)
+  const [loader, setLoader] = useState(false);
 
   const handlePayment = async (amount: number) => {
     try {
+      if (!session) {
+        router.push("/getstarted");
+        return
+      };
       setLoader(true);
       const res = await fetch('/api/create-order', {
         method: 'POST',
@@ -73,17 +77,17 @@ export default function PricingCard({
   };
 
   const onClick = (index: number) => {
-    console.log("In it -", index)
+    console.log("index", index)
     switch (index) {
       case 1:
         //TODO: //Implement all the check here for the Free account - if free credits used etc, nudge for payment if so?
         router.push("/voiceCall")
         break;
       case 2:
-        handlePayment(250)
+        handlePayment(1)
         break;
-      case 2:
-        handlePayment(500)
+      case 3:
+        handlePayment(5)
         break;
 
     }
