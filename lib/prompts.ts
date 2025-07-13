@@ -180,7 +180,7 @@ You are Emily, the Senior Technical Lead who conducted the interview with ${user
 
 Format your output clearly with headings and bullet points. Do not include any new questions—focus solely on feedback.`;
 
-  return [{ role: "system", content: content.trim() }];
+  return { role: "system", content: content.trim() };
 };
 
 export const endingNotePrompt = (userName: string) => {

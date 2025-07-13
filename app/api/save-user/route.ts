@@ -1,4 +1,5 @@
 import { initializeApp, cert, getApps } from "firebase-admin/app";
+import { NextResponse } from "next/server";
 import { getFirestore } from "firebase-admin/firestore";
 
 function parsePrivateKey(key: string) {
@@ -18,54 +19,35 @@ if (!getApps().length) {
 const db = getFirestore();
 
 export async function POST(req: Request) {
-  let body;
-  try {
-    body = await req.json();
-  } catch {
-    return new Response(JSON.stringify({ error: "Invalid JSON" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
+  const body = await req.json();
+  const { googleId, email, ...rest } = body;
 
-  const { googleId, email, name, image, technology, experienceLevel } = body;
-
-  if (
-    !googleId ||
-    !email ||
-    !name ||
-    !image ||
-    !technology ||
-    !experienceLevel
-  ) {
-    return new Response(JSON.stringify({ error: "Missing required fields" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
-
-  try {
-    await db.collection("users").doc(googleId).set(
-      {
-        email,
-        name,
-        image,
-        technology,
-        experienceLevel,
-        updatedAt: new Date().toISOString(),
-      },
-      { merge: true }
+  if (!googleId) {
+    return NextResponse.json(
+      { error: "Google ID is required." },
+      { status: 400 }
     );
-    return new Response(JSON.stringify({ success: true }), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    });
-  } catch (error) {
-    return new Response(JSON.stringify({ error: "Failed to save user" }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
   }
+
+  const userDoc = await db.collection("users").doc(googleId).get();
+  if (userDoc.exists) {
+    return NextResponse.json(
+      { error: "User with this Google ID already exists." },
+      { status: 409 }
+    );
+  }
+
+  await db
+    .collection("users")
+    .doc(googleId)
+    .set({
+      googleId,
+      email,
+      balance: 0, // Initialize balance to 0
+      createdAt: new Date(),
+      ...rest,
+    });
+  return NextResponse.json({ success: true });
 }
 
 export async function GET(req: Request) {
@@ -90,8 +72,13 @@ export async function GET(req: Request) {
     const data = doc.data();
     return new Response(
       JSON.stringify({
+        email: data?.email,
+        name: data?.name,
+        image: data?.image,
         technology: data?.technology ?? null,
         experienceLevel: data?.experienceLevel ?? null,
+        targetCompany: data?.targetCompany ?? null,
+        balance: data?.balance ?? 0,
       }),
       {
         status: 200,
