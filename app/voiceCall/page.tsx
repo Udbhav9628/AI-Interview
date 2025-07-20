@@ -8,8 +8,19 @@ import CodeInputModal from "@/components/code-input-modal"
 import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import { detailedFeedbackPrompt, openingPrompt } from "@/lib/prompts"
+import {
+    AlertDialog,
+    AlertDialogContent,
+    AlertDialogHeader,
+    AlertDialogFooter,
+    AlertDialogTitle,
+    AlertDialogDescription,
+    AlertDialogAction,
+    AlertDialogCancel,
+} from "@/components/ui/alert-dialog";
+import { useToast } from "@/components/ui/toast"
 
-const timeOutTime = 60; //Sec
+const timeOutTime = 600; //Sec
 
 type StreamMessage =
     | { type: "status"; message: string }
@@ -21,6 +32,7 @@ type StreamMessage =
 
 export default function Home() {
     const router = useRouter();
+    const { showToast } = useToast();
 
     const isEnded = useRef(false);
     const upsertTrack = useRef([]);
@@ -55,8 +67,16 @@ export default function Home() {
     const [recordingStatus, setRecordingStatus] = useState<"idle" | "recording" | "ready" | "sending" | "transcribing">(
         "idle",
     )
+    const [creditsDeducted, setCreditsDeducted] = useState(false)
+    const [showEndCallConfirm, setShowEndCallConfirm] = useState(false);
+    const [pendingEndCall, setPendingEndCall] = useState<null | (() => void)>(null);
 
     const playNextAudio = () => {
+        if (abortControllerRef.current?.signal.aborted) {
+            audioQueueRef.current = [];
+            isPlayingRef.current = false;
+            return;
+        }
         const nextUrl = audioQueueRef.current.shift();
         if (!nextUrl) {
             isPlayingRef.current = false;
@@ -82,9 +102,17 @@ export default function Home() {
     };
 
     const handleEndCall = async () => {
-        setCallStatus("ended")
-        router.push("/")
-    }
+        if (callStatus === "connected") {
+            setShowEndCallConfirm(true);
+            setPendingEndCall(() => () => {
+                setCallStatus("ended");
+                router.push("/");
+            });
+            return;
+        }
+        setCallStatus("ended");
+        router.push("/");
+    };
 
     const handleToggleMute = () => setIsMuted((prev) => !prev)
     const handleToggleTranscription = () => setShowTranscription((prev) => !prev)
@@ -159,8 +187,8 @@ ${code}
                 body: JSON.stringify(data),
             })
             if (!res.ok) throw new Error("API Error")
-        } catch (error) {
-            alert("Upsert Went wrong!")
+        } catch (_) {
+            console.log("Upsert Went Wrong")
         }
     }
 
@@ -173,8 +201,8 @@ ${code}
             })
             if (!res.ok) throw new Error("API Error")
             return res
-        } catch (error) {
-            alert("Something went wrong.")
+        } catch (_) {
+            console.log("Error in retrieve")
         }
     }
 
@@ -261,7 +289,7 @@ ${code}
                 await startChatStream(prompt)
                 setPrompts(prompt)
             } catch {
-                alert("Something went wrong, Redirecting to home page., Try again")
+                showToast("Something went wrong, Redirecting to home page., Try again", "error")
                 router.replace("/")
             }
         }
@@ -334,6 +362,10 @@ ${code}
                                     case "complete":
                                         setStatusMsg("✅ Complete");
                                         ragImplementation(completeResponse);
+                                        // Deduct credits after the first question is complete
+                                        if (!creditsDeducted && !feedback) {
+                                            await deductCredits();
+                                        }
                                         break;
                                     default:
                                         break;
@@ -380,6 +412,30 @@ ${code}
         setIsCodeModalOpen(true)
     }
 
+    const deductCredits = async () => {
+        if (creditsDeducted) return;
+
+        try {
+            const res = await fetch('/api/deduct-credits', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+            });
+
+            if (res.ok) {
+                const data = await res.json();
+                setCreditsDeducted(true);
+            } else if (res.status === 402) {
+                const data = await res.json();
+                showToast(`Insufficient balance. You have ${data.balance.toFixed(2)}. Please add more credits to continue`, "info");
+                handleEndCall();
+            } else {
+                console.log("Failed to deduct Credit")
+            }
+        } catch (_) {
+            console.log("Error deducting credits");
+        }
+    }
+
     useEffect(() => {
         if (scrollAreaRef.current) {
             const scrollElement = scrollAreaRef.current.querySelector("[data-radix-scroll-area-viewport]")
@@ -412,6 +468,11 @@ ${code}
         if (!hasStarted.current) {
             hasStarted.current = true;
             (async () => {
+                if (!session?.user?.id) {
+                    router.push("/");
+                    showToast("Session expired after reload. Please restart.", "info");
+                    return
+                }
                 const res = await fetch(`/api/save-user?googleId=${session?.user?.id}`)
                 const data = await res.json();
                 // Use all dynamic fields from Firebase
@@ -439,7 +500,8 @@ ${code}
                     );
                     setUserProfile(userProfileData);
                 } else {
-                    alert("User not found");
+                    showToast("Something went wrong, Redirecting to home page., Try again", "error")
+                    router.replace("/")
                 }
             })();
         }
@@ -454,65 +516,130 @@ ${code}
 
     useEffect(() => {
         return () => {
-            upsertDocuments()
+            upsertDocuments();
+            // Abort chat fetch if in progress
+            if (abortControllerRef.current) {
+                abortControllerRef.current.abort();
+            }
+            audioQueueRef.current = [];
+            isPlayingRef.current = false;
+            if (typeof window !== 'undefined') {
+                const audios = document.getElementsByTagName('audio');
+                for (let i = 0; i < audios.length; i++) {
+                    audios[i].pause();
+                    audios[i].src = '';
+                }
+            }
         }
-    }, [])
+    }, []);
+
+    // Handle page reload/close with warning
+    useEffect(() => {
+        const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+            if (callStatus === "connected") {
+                const message =
+                    "⚠️ Warning: If you leave the interview now, you will:\n" +
+                    "• Lose your $0.20 credits\n" +
+                    "• Not receive any interview feedback\n" +
+                    "• Have to start a new interview session\n\n" +
+                    "Are you sure you want to leave?";
+
+                e.preventDefault();
+                return message;
+            }
+        };
+
+        window.addEventListener('beforeunload', handleBeforeUnload);
+
+        return () => {
+            window.removeEventListener('beforeunload', handleBeforeUnload);
+        };
+    }, [callStatus, creditsDeducted]);
 
     return (
-        <main className="min-h-screen bg-gradient-to-br from-gray-950 to-gray-950 text-gray-100">
-            <div className="container mx-auto p-4 h-screen relative">
-                <div
-                    className={`transition-all duration-500 ease-in-out ${showTranscription ? "scale-90 opacity-0 pointer-events-none absolute" : "scale-100 opacity-100"}`}
-                >
-                    <VoiceCallInterface
-                        status={callStatus}
-                        isMuted={isMuted}
-                        elapsedTime={elapsedTime}
-                        onToggleMute={handleToggleMute}
-                        onEndCall={handleEndCall}
-                        onToggleTranscription={handleToggleTranscription}
+        <>
+            <main className="min-h-screen bg-gradient-to-br from-gray-950 to-gray-950 text-gray-100">
+                <div className="container mx-auto p-4 h-screen relative">
+                    <div
+                        className={`transition-all duration-500 ease-in-out ${showTranscription ? "scale-90 opacity-0 pointer-events-none absolute" : "scale-100 opacity-100"}`}
+                    >
+                        <VoiceCallInterface
+                            status={callStatus}
+                            isMuted={isMuted}
+                            elapsedTime={elapsedTime}
+                            onToggleMute={handleToggleMute}
+                            onEndCall={handleEndCall}
+                            onToggleTranscription={handleToggleTranscription}
+                        />
+                    </div>
+                    {showTranscription && (
+                        <div className="flex h-full">
+                            <TranscriptionPanel
+                                messages={messages}
+                                onOpenCodeModal={(code: string) => openCode(code)}
+                                onAddMessage={handleAddMessage}
+                                appendPrompt={appendPrompt}
+                                statusMsg={statusMsg}
+                                callStatus={callStatus}
+                                recordingStatus={recordingStatus}
+                                setRecordingStatus={setRecordingStatus}
+                                codeAttached={codeAttached}
+                            />
+                            <div className="absolute top-4 right-4 z-10">
+                                <VoiceWidget
+                                    status={callStatus}
+                                    isMuted={isMuted}
+                                    elapsedTime={elapsedTime}
+                                    onToggleMute={handleToggleMute}
+                                    onEndCall={handleEndCall}
+                                    onToggleTranscription={handleToggleTranscription}
+                                />
+                            </div>
+                        </div>
+                    )}
+                    <CodeInputModal
+                        isOpen={isCodeModalOpen}
+                        codeAttached={codeAttached}
+                        onClose={() => {
+                            setIsCodeModalOpen(false)
+                        }}
+                        onCancel={() => {
+                            setIsCodeModalOpen(false)
+                            setCodeAttached(false)
+                        }}
+                        onSubmit={handleAddCodeSnippet}
+                        onChange={(value: string) => setCodeAttached(value)}
+                        recordingStatus={recordingStatus}
                     />
                 </div>
-                {showTranscription && (
-                    <div className="flex h-full">
-                        <TranscriptionPanel
-                            messages={messages}
-                            onOpenCodeModal={(code: string) => openCode(code)}
-                            onAddMessage={handleAddMessage}
-                            appendPrompt={appendPrompt}
-                            statusMsg={statusMsg}
-                            callStatus={callStatus}
-                            recordingStatus={recordingStatus}
-                            setRecordingStatus={setRecordingStatus}
-                            codeAttached={codeAttached}
-                        />
-                        <div className="absolute top-4 right-4 z-10">
-                            <VoiceWidget
-                                status={callStatus}
-                                isMuted={isMuted}
-                                elapsedTime={elapsedTime}
-                                onToggleMute={handleToggleMute}
-                                onEndCall={handleEndCall}
-                                onToggleTranscription={handleToggleTranscription}
-                            />
-                        </div>
-                    </div>
-                )}
-                <CodeInputModal
-                    isOpen={isCodeModalOpen}
-                    codeAttached={codeAttached}
-                    onClose={() => {
-                        setIsCodeModalOpen(false)
-                    }}
-                    onCancel={() => {
-                        setIsCodeModalOpen(false)
-                        setCodeAttached(false)
-                    }}
-                    onSubmit={handleAddCodeSnippet}
-                    onChange={(value: string) => setCodeAttached(value)}
-                    recordingStatus={recordingStatus}
-                />
-            </div>
-        </main>
+            </main>
+            <AlertDialog open={showEndCallConfirm} onOpenChange={setShowEndCallConfirm}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>⚠️ Leave Interview?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            If you leave the interview now, you will:<br />
+                            • Lose your $0.20 credits<br />
+                            • Not receive any interview feedback<br />
+                            • Have to start a new interview session<br /><br />
+                            Are you sure you want to leave?
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel onClick={() => {
+                            setShowEndCallConfirm(false);
+                            if (pendingEndCall) pendingEndCall();
+                        }}>
+                            Leave
+                        </AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={() => setShowEndCallConfirm(false)}
+                        >
+                            Close
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        </>
     )
 }

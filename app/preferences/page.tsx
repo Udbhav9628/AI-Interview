@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { ChevronLeft, ChevronRight, Check } from "lucide-react"
+import { ChevronLeft, ChevronRight, Check, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import TechnologySelection from "@/components/steps/technology-selection"
 import ExperienceSelection from "@/components/steps/experience-selection"
@@ -11,16 +11,28 @@ import { useRouter } from "next/navigation"
 import ProgressIndicator from "@/components/progress-indicator"
 import SettingsReminder from "@/components/settings-reminder"
 import TargetCompanySelection from "@/components/steps/target-company-selection"
+import { useSearchParams } from "next/navigation";
+import { useToast } from "@/components/ui/toast"
 
 export default function OnboardingFlow() {
     const { data: session } = useSession()
+
     const router = useRouter()
+    const { showToast } = useToast();
     const [currentStep, setCurrentStep] = useState(0)
-    const [userData, setUserData] = useState({
-        technologies: [] as string[],
-        experienceLevel: "",
-        targetCompany: ""
-    })
+    const searchParams = useSearchParams();
+    const [isSaving, setIsSaving] = useState(false);
+
+    const id = searchParams.get("id");
+    const exp = searchParams.get("exp");
+    const tech = searchParams.get("tech");
+    const target = searchParams.get("target");
+
+    const [userData, setUserData] = useState(() => ({
+        technologies: tech ? tech.split(",") : [],
+        experienceLevel: exp || "",
+        targetCompany: target || ""
+    }));
 
     const steps = [
         {
@@ -44,6 +56,7 @@ export default function OnboardingFlow() {
         if (currentStep < steps.length - 1) {
             setCurrentStep(currentStep + 1)
         } else {
+            setIsSaving(true);
             const payload = {
                 googleId: (session?.user as any)?.id,
                 email: session?.user?.email,
@@ -61,15 +74,16 @@ export default function OnboardingFlow() {
                     body: JSON.stringify(payload),
                 })
                 if (!res.ok) {
-                    // Handle error
-                    const error = await res.json()
-                    alert("Failed to save user: " + error.error)
+                    showToast("Something went wrong! Try again.", "error")
+                    setIsSaving(false);
                     return
                 }
-                // Success, redirect
-                router.push("/")
-            } catch (err) {
-                alert("Something went wrong saving your data.")
+                router.push("/");
+                showToast("You're all set! Start Practicing.", "success");
+            } catch (_) {
+                showToast("Something went wrong! Try again.", "error")
+            } finally {
+                setIsSaving(false);
             }
         }
     }
@@ -134,14 +148,21 @@ export default function OnboardingFlow() {
                         </Button>
                         <Button
                             onClick={handleNext}
-                            disabled={isNextDisabled}
+                            disabled={isNextDisabled || isSaving}
                             className="bg-black text-white hover:bg-gray-800 disabled:bg-gray-300"
                         >
                             {isLastStep ? (
-                                <>
-                                    Complete
-                                    <Check className="w-4 h-4 ml-2" />
-                                </>
+                                isSaving ? (
+                                    <>
+                                        <Loader2 className="w-12 h-4 mr-2 animate-spin" />
+                                        Saving...
+                                    </>
+                                ) : (
+                                    <>
+                                        Complete
+                                        <Check className="w-4 h-4 ml-2" />
+                                    </>
+                                )
                             ) : (
                                 <>
                                     Next

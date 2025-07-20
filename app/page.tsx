@@ -16,6 +16,7 @@ import FaqAccordion from "@/components/faq-accordion";
 import { getServerSession } from "next-auth";
 import { authOptions } from "./api/auth/[...nextauth]/route";
 import ProfileDialog from "@/components/profile-dialog";
+import StartPracticeButton from "@/components/StartPracticeButton";
 
 export default async function Home() {
   const session = await getServerSession(authOptions);
@@ -65,14 +66,18 @@ export default async function Home() {
                   </p>
                 </div>
                 <div className="flex flex-col gap-2 min-[400px]:flex-row">
-                  <Link
-                    href={session ? "/voiceCall" : "/getstarted"}
-                    passHref
-                  >
-                    <Button size="lg" className="gap-1">
-                      Start Practicing <ArrowRight className="h-4 w-4" />
-                    </Button>
-                  </Link>
+                  {session ? (
+                    <StartPracticeButton />
+                  ) : (
+                    <Link
+                      href={"/getstarted"}
+                      passHref
+                    >
+                      <Button size="lg" className="gap-1">
+                        Start Practicing <ArrowRight className="h-4 w-4" />
+                      </Button>
+                    </Link>
+                  )}
                   <Button size="lg" variant="outline">
                     Watch Demo
                   </Button>
@@ -343,11 +348,11 @@ export default async function Home() {
             <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6 md:grid-cols-3 mt-12">
               <PricingCard
                 cardKey={1}
-                title="3 Session"
+                title="5 Session"
                 price="Free"
-                description="3 interview sessions per month. All features included, just a session limit."
+                description="5 interview sessions per month. All features included, just a session limit."
                 features={[
-                  "3 interview sessions/month",
+                  "5 interview sessions/month",
                   "All question types & feedback",
                   "Full access to platform features",
                 ]}
@@ -421,15 +426,24 @@ export default async function Home() {
                 </p>
               </div>
               <div className="flex flex-col gap-2 min-[400px]:flex-row">
-                <Button size="lg" variant="secondary" className="gap-1">
-                  Start Practicing Now <ArrowRight className="h-4 w-4" />
-                </Button>
+                {session ?
+                  (<StartPracticeButton variant="secondary" />)
+                  : (
+                    <Link
+                      href={"/getstarted"}
+                      passHref
+                    >
+                      <Button size="lg" variant="secondary" className="gap-1">
+                        Start Practicing Now <ArrowRight className="h-4 w-4" />
+                      </Button>
+                    </Link>
+                  )}
                 <Button
                   size="lg"
                   variant="outline"
                   className="bg-primary-foreground/10 text-primary-foreground border-primary-foreground/20 hover:bg-primary-foreground/20"
                 >
-                  Schedule a Demo
+                  Watch Demo
                 </Button>
               </div>
             </div>

@@ -7,6 +7,7 @@ import { Code, Mic, Send } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { cn } from "@/lib/utils"
 import MarkdownComponent from "@/components/ui/mark-down-component";
+import InterviewerAvatar from "../public/InterviewerAvatar.png";
 
 const CodeSnippet = ({ open }: { open: any }) => {
   return (<button onClick={open} className="min-w-[120px] max-w-[220px] bg-gray-900 border border-yellow-500 rounded-lg p-3 mr-2 flex flex-col">
@@ -270,7 +271,7 @@ ${codeAttached}
                     <AvatarImage
                       src={
                         message.sender === "interviewer"
-                          ? "/placeholder.svg?height=40&width=40"
+                          ? InterviewerAvatar.src
                           : "/placeholder.svg?height=40&width=40"
                       }
                       alt={message.sender}
@@ -286,7 +287,7 @@ ${codeAttached}
                   <div>
                     <div className="flex items-center gap-2 mb-1">
                       <span className="font-medium text-sm text-gray-300">
-                        {message.sender === "interviewer" ? "Tech Interviewer" : "You"}
+                        {message.sender === "interviewer" ? "Emily" : "You"}
                       </span>
                       <span className="text-xs text-gray-500">
                         {message.timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}

@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { useSession } from "next-auth/react";
+import { useToast } from "./ui/toast"
 
 interface PricingCardProps {
   cardKey: number
@@ -32,6 +33,7 @@ export default function PricingCard({
   highlighted = false,
 }: PricingCardProps) {
   const router = useRouter();
+  const { showToast } = useToast();
 
   const { data: session } = useSession();
   const [loader, setLoader] = useState(false);
@@ -54,11 +56,11 @@ export default function PricingCard({
         key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
         amount: order.amount,
         currency: order.currency,
-        name: 'Your Company',
-        description: 'Test Transaction',
+        name: 'Dev AI Interview',
+        description: '',
         order_id: order.id,
         handler: (response: any) => {
-          alert('Payment success: ' + response.razorpay_payment_id);
+          showToast("Payment successful!", "success");
         },
         prefill: {
           name: session?.user?.name || 'Customer Name',
@@ -69,8 +71,8 @@ export default function PricingCard({
 
       const rz = new (window as any).Razorpay(options);
       rz.open();
-    } catch (error) {//TODO: Handles all catch err
-      console.log("Payment err", error)
+    } catch (error) {
+      showToast("Something went wrong, Try again", "error");
     } finally {
       setLoader(false)
     }
