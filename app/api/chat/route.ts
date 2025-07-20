@@ -4,6 +4,11 @@ import OpenAI from "openai";
 
 export const runtime = "edge";
 
+// const openai = new OpenAI({
+//   apiKey: process.env.OPENROUTER_API_KEY,
+//   baseURL: process.env.OPENROUTER_API_BASE,
+// });
+
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 export async function POST(req: Request) {
@@ -45,7 +50,6 @@ export async function POST(req: Request) {
         try {
           sendSSE({ type: "status", message: "Starting chat completion..." });
 
-          // 1. OpenAI chat streaming
           const chatStream = await openai.chat.completions.create({
             model: "gpt-4o",
             messages: prompt,
@@ -54,9 +58,7 @@ export async function POST(req: Request) {
 
           let pendingBuffer = "";
 
-          // If feedback is true, only send a short TTS message and skip normal TTS streaming
           if (feedback) {
-            // Try to extract user name from prompt, fallback to "there"
             let userName = "there";
             for (const msg of prompt) {
               if (msg.role === "user" && msg.name) {
@@ -64,7 +66,6 @@ export async function POST(req: Request) {
                 break;
               }
             }
-            // Or, if you pass userName as a separate field, use that instead
 
             const ttsSentence = `Thanks ${userName}, here is the detailed feedback. Looking forward to your next session! All the best with your preparation.`;
 
@@ -127,7 +128,6 @@ export async function POST(req: Request) {
               }
             }
 
-            // Still stream the full feedback as text for the chat UI
             for await (const chunk of chatStream) {
               const content = chunk.choices[0]?.delta?.content || "";
               if (!content) continue;
@@ -142,30 +142,23 @@ export async function POST(req: Request) {
             return;
           }
 
-          // 2. Buffer incoming deltas until punctuation, then send that sentence to TTS.
           for await (const chunk of chatStream) {
             const content = chunk.choices[0]?.delta?.content || "";
             if (!content) continue;
 
-            // (a) Immediately send the raw text chunk for display
             sendSSE({
               type: "text_chunk",
               content,
             });
 
-            // (b) Append to our buffer (strip out any code fences inside this chunk)
             const cleanDelta = content.replace(/```[\s\S]*?```/g, "");
             pendingBuffer += cleanDelta;
 
-            // (c) Check if the buffer now ends with sentence-ending punctuation.
-            //      The regex looks for '.', '!', or '?' possibly followed by closing quotes/brackets/spaces.
             const sentenceEndRegex = /[\.!\?]['")\]\s]*$/;
             if (sentenceEndRegex.test(pendingBuffer)) {
-              // We have at least one complete sentence in pendingBuffer
               const sentenceToSpeak = cleanForTTS(pendingBuffer.trim());
-              pendingBuffer = ""; // reset for next sentence
+              pendingBuffer = "";
 
-              // Inform client that TTS is about to start for this sentence
               sendSSE({
                 type: "tts_progress",
                 text: sentenceToSpeak,

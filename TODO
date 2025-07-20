@@ -1,4 +1,4 @@
 
 Todo:
-  ☐ Handle all catch err
+  ☐ Handle all catch err - instead of alert, show a toast
   ☐ Complete the flow of user going to respective flow when doing payment

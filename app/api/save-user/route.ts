@@ -31,23 +31,25 @@ export async function POST(req: Request) {
 
   const userDoc = await db.collection("users").doc(googleId).get();
   if (userDoc.exists) {
-    return NextResponse.json(
-      { error: "User with this Google ID already exists." },
-      { status: 409 }
-    );
-  }
-
-  await db
-    .collection("users")
-    .doc(googleId)
-    .set({
-      googleId,
-      email,
-      balance: 0, // Initialize balance to 0
-      createdAt: new Date(),
-      ...rest,
+    await db.collection("users").doc(googleId).update({
+      technology: rest.technology,
+      targetCompany: rest.targetCompany,
+      experienceLevel: rest.experienceLevel,
     });
-  return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, updated: true });
+  } else {
+    await db
+      .collection("users")
+      .doc(googleId)
+      .set({
+        googleId,
+        email,
+        balance: 1,
+        createdAt: new Date(),
+        ...rest,
+      });
+    return NextResponse.json({ success: true, created: true });
+  }
 }
 
 export async function GET(req: Request) {

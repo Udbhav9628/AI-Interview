@@ -93,6 +93,7 @@ export default function TechnologySelection({ selectedTechnologies, setUserData 
         : prev.technologies.length === 3 ? [...prev.technologies.slice(0, 2), techId] : [...prev.technologies, techId]
       return { ...prev, technologies: newTechnologies }
     })
+    setSearchTerm("")
   }
 
   return (
@@ -154,7 +155,6 @@ export default function TechnologySelection({ selectedTechnologies, setUserData 
           )}
         </div>
       ))}
-      // ...existing code...
       {filteredTechnologies.length === 0 && searchTerm && (
         <p className="text-sm text-center text-gray-500">No technologies found for &quot;{searchTerm}&quot;.</p>
       )}

@@ -4,23 +4,26 @@ import { useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import GoogleSignUp from "@/components/steps/google-sign-up";
+import { useToast } from "@/components/ui/toast";
 
 export default function GetStarted() {
     const { data: session, status } = useSession();
     const router = useRouter();
+    const { showToast } = useToast();
 
     useEffect(() => {
         if (status === "authenticated" && session?.user?.email) {
-            // Check if user exists in your DB
             fetch(`/api/check-user?googleId=${(session.user as any).id}`)
                 .then(res => res.json())
                 .then(data => {
                     if (data.exists) {
                         router.replace("/");
+                        showToast("You're all set! Start Practicing.", "success");
                     } else {
-                        router.replace("/onboardingFlow");
+                        router.replace("/preferences");
+                        showToast("Ready to begin your journey! Complete onboarding to tailor your interviews.", "success");
                     }
-                });
+                })
         }
     }, [status, session, router]);
 
