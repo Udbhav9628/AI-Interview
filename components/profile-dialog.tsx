@@ -43,7 +43,8 @@ export default function ProfileDialog({ session }: { session: any }) {
                     id: data.googleId || session?.user?.id || "",
                     tech: Array.isArray(data.technology) ? data.technology.join(",") : (data.technology || ""),
                     exp: data.experienceLevel || "",
-                    target: data.targetCompany || ""
+                    target: data.targetCompany || "",
+                    focus: data.interviewFocus || ""
                 }).toString();
                 router.push(`/preferences?${params}`);
             } else {
