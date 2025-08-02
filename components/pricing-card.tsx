@@ -78,12 +78,30 @@ export default function PricingCard({
     }
   };
 
+  const PushToPractice = async () => {
+    setLoader(true);
+    try {
+      const res = await fetch("/api/get-user-balance");
+      const data = await res.json();
+      if (res.ok && data.balance >= 0.20) {
+        router.push("/voiceCall");
+        setLoader(false);
+      } else {
+        showToast("Low balance! Please add credits to continue.", "info");
+        router.push("/#pricing");
+        setLoader(false);
+      }
+    } catch (e) {
+      showToast("Failed to check balance. Please try again.", "error");
+      setLoader(false);
+    }
+  };
+
   const onClick = (index: number) => {
     console.log("index", index)
     switch (index) {
       case 1:
-        //TODO: //Implement all the check here for the Free account - if free credits used etc, nudge for payment if so?
-        router.push("/voiceCall")
+        PushToPractice()
         break;
       case 2:
         handlePayment(1)

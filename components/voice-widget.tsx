@@ -7,6 +7,8 @@ import { formatTime } from "@/lib/utils"
 import InterviewerAvatar from "../public/InterviewerAvatar.png";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 
+const TOTAL = 20 * 60
+
 interface VoiceWidgetProps {
   status: "connecting" | "connected" | "ended"
   isMuted: boolean
@@ -39,13 +41,13 @@ export default function VoiceWidget({
           </Avatar>
 
           <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium truncate">Tech Interviewer</div>
+            <div className="text-sm font-medium truncate">Emily</div>
             <div
               className={`text-xs ${status === "connected" ? "text-green-400" : status === "connecting" ? "text-yellow-400" : "text-red-400"
                 }`}
             >
               {status === "connected"
-                ? `Connected · ${formatTime(elapsedTime)}`
+                ? `Connected · ${formatTime(Math.max(TOTAL - elapsedTime, 0))}`
                 : status === "connecting"
                   ? "Connecting..."
                   : "Call Ended"}
@@ -57,17 +59,7 @@ export default function VoiceWidget({
           <Button
             variant="outline"
             size="icon"
-            className={`w-8 h-8 rounded-full ${isMuted ? "bg-red-500/20 text-red-400 border-red-500/50" : "bg-gray-700/50 border-gray-600"}`}
-            onClick={onToggleMute}
-            disabled={status === "ended"}
-          >
-            {isMuted ? <MicOff size={14} /> : <Mic size={14} />}
-          </Button>
-
-          <Button
-            variant="destructive"
-            size="icon"
-            className="w-8 h-8 rounded-full bg-red-600 hover:bg-red-700"
+            className="w-8 h-8 rounded-full bg-gray-700/50 border-gray-600 hover:bg-red-500/20"
             onClick={onEndCall}
             disabled={status === "ended"}
           >

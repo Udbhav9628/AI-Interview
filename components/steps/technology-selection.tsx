@@ -18,7 +18,8 @@ interface TechnologySelectionProps {
     React.SetStateAction<{
       technologies: string[]
       experienceLevel: string
-      targetCompany: string
+      targetCompany: string,
+      interviewFocus: string;
     }>
   >
 }

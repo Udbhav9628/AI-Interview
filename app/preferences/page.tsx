@@ -13,6 +13,7 @@ import SettingsReminder from "@/components/settings-reminder"
 import TargetCompanySelection from "@/components/steps/target-company-selection"
 import { useSearchParams } from "next/navigation";
 import { useToast } from "@/components/ui/toast"
+import InterviewFocusSelection from "@/components/steps/interview-focus-selection"
 
 export default function OnboardingFlow() {
     const { data: session } = useSession()
@@ -27,11 +28,13 @@ export default function OnboardingFlow() {
     const exp = searchParams.get("exp");
     const tech = searchParams.get("tech");
     const target = searchParams.get("target");
+    const focus = searchParams.get("focus");
 
     const [userData, setUserData] = useState(() => ({
         technologies: tech ? tech.split(",") : [],
         experienceLevel: exp || "",
-        targetCompany: target || ""
+        targetCompany: target || "",
+        interviewFocus: focus || ""
     }));
 
     const steps = [
@@ -50,6 +53,11 @@ export default function OnboardingFlow() {
             title: "Company",
             component: <TargetCompanySelection targetCompany={userData.targetCompany} setUserData={setUserData} />,
         },
+        {
+            id: "focus",
+            title: "Interview Focus",
+            component: <InterviewFocusSelection selectedFocus={userData.interviewFocus} setUserData={setUserData} />,
+        },
     ]
 
     const handleNext = async () => {
@@ -65,6 +73,7 @@ export default function OnboardingFlow() {
                 technology: userData.technologies,
                 experienceLevel: userData.experienceLevel,
                 targetCompany: userData.targetCompany,
+                interviewFocus: userData.interviewFocus
             }
 
             try {
@@ -98,18 +107,20 @@ export default function OnboardingFlow() {
     const isFirstStep = currentStep === 0
     const isSecondStep = currentStep === 1
     const isThirdStep = currentStep === 2
+    const isFourthStep = currentStep === 3
     const isSignedIn = !!session
 
-    const { technologies, experienceLevel, targetCompany } = userData
+    const { technologies, experienceLevel, targetCompany, interviewFocus } = userData
 
     const isNextDisabled = useMemo(() => {
         return (
             (isFirstStep && !isSignedIn) ||
             (isSecondStep && technologies.length === 0) ||
             (isThirdStep && experienceLevel.length === 0) ||
-            (isLastStep && targetCompany.length === 0)
+            (isFourthStep && targetCompany.length === 0) ||
+            (isLastStep && interviewFocus.length === 0)
         )
-    }, [isFirstStep, isSignedIn, isSecondStep, technologies, experienceLevel, isThirdStep, isLastStep, targetCompany])
+    }, [isFirstStep, isSignedIn, isSecondStep, technologies, experienceLevel, isThirdStep, isFourthStep, targetCompany, interviewFocus])
 
     return (
         <div className="flex flex-col items-center justify-center min-h-screen px-4 py-12 bg-white">

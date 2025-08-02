@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/components/ui/toast"
 
-const timeOutTime = 600; //Sec
+const timeOutTime = 1200; //20 Min Interview session
 
 type StreamMessage =
     | { type: "status"; message: string }
@@ -64,12 +64,13 @@ export default function Home() {
     const [showTranscription, setShowTranscription] = useState(false)
     const [selectedTopic, setSelectedTopic] = useState('React Native')
     const [callStatus, setCallStatus] = useState<"connecting" | "connected" | "ended">("connecting")
-    const [recordingStatus, setRecordingStatus] = useState<"idle" | "recording" | "ready" | "sending" | "transcribing">(
+    const [recordingStatus, setRecordingStatus] = useState<"idle" | "recording" | "ready" | "sending" | "transcribing" | "ended">(
         "idle",
     )
     const [creditsDeducted, setCreditsDeducted] = useState(false)
     const [showEndCallConfirm, setShowEndCallConfirm] = useState(false);
     const [pendingEndCall, setPendingEndCall] = useState<null | (() => void)>(null);
+    const [isThinking, setIsThinking] = useState(false);
 
     const playNextAudio = () => {
         if (abortControllerRef.current?.signal.aborted) {
@@ -102,6 +103,11 @@ export default function Home() {
     };
 
     const handleEndCall = async () => {
+        if (callStatus === "connected" && recordingStatus === "ended") {
+            setCallStatus("ended");
+            router.push("/");
+            return;
+        }
         if (callStatus === "connected") {
             setShowEndCallConfirm(true);
             setPendingEndCall(() => () => {
@@ -231,8 +237,8 @@ ${code}
             userId: session?.user?.id,
         }
         const res = await retrieve(data);
-        const queriedText = await res.json();
-        const memoryInsights = queriedText.results.map((item: { pageContent: string; metadata: { answer: string } }, idx: number) => {
+        const queriedText = await res?.json();
+        const memoryInsights = queriedText?.results?.map((item: { pageContent: string; metadata: { answer: string } }, idx: number) => {
             const q = item?.pageContent?.trim();
             const a = item?.metadata?.answer?.trim();
             return `${idx + 1}. ${userProfile?.name || "You"} answered: "${a}" when asked: "${q}"`;
@@ -296,6 +302,7 @@ ${code}
     }
 
     const startChatStream = async (prompt: any, feedback = false) => {
+        setIsThinking(true);
         const controller = new AbortController();
         abortControllerRef.current = controller;
 
@@ -345,6 +352,8 @@ ${code}
                                     case "text_chunk":
                                         handleAddMessage(data.content, true, id);
                                         completeResponse = completeResponse + data.content;
+                                        // Hide loading state as soon as text starts appearing
+                                        setIsThinking(false);
                                         break;
                                     case "audio_chunk":
                                         audioQueueRef.current.push(data.audioUrl);
@@ -356,13 +365,13 @@ ${code}
                                         }
                                         break;
                                     case "error":
-                                        console.error("Server error:", data.message);
                                         setStatusMsg(`Error: ${data.message}`);
+                                        setIsThinking(false);
+                                        showToast("Something went wrong! Try again.", "error")
                                         break;
                                     case "complete":
                                         setStatusMsg("✅ Complete");
                                         ragImplementation(completeResponse);
-                                        // Deduct credits after the first question is complete
                                         if (!creditsDeducted && !feedback) {
                                             await deductCredits();
                                         }
@@ -370,8 +379,8 @@ ${code}
                                     default:
                                         break;
                                 }
-                            } catch (e) {
-                                console.error("Failed to JSON.parse SSE data:", e, jsonStr);
+                            } catch (_) {
+                                showToast("Something went wrong! Try again.", "error")
                             }
                         }
                     }
@@ -383,6 +392,8 @@ ${code}
                 } else {
                     console.error("Fetch error:", err);
                     setStatusMsg(`Connection error: ${err}`);
+                    setIsThinking(false);
+                    showToast("Something went wrong! Try again.", "error")
                 }
             });
     }
@@ -390,6 +401,7 @@ ${code}
     const feedback = async () => {
         if (isEnded.current) return;
         isEnded.current = true;
+        setRecordingStatus("ended")
         const endingSystemPrompt = detailedFeedbackPrompt("Vikram");
         const entireConversation: { role: string; content: string }[] = [endingSystemPrompt]
         messages.forEach(item => {
@@ -474,7 +486,7 @@ ${code}
                     return
                 }
                 const res = await fetch(`/api/save-user?googleId=${session?.user?.id}`)
-                const data = await res.json();
+                const data = await res?.json();
                 // Use all dynamic fields from Firebase
                 const userProfileData = {
                     email: data.email,
@@ -579,11 +591,11 @@ ${code}
                                 onOpenCodeModal={(code: string) => openCode(code)}
                                 onAddMessage={handleAddMessage}
                                 appendPrompt={appendPrompt}
-                                statusMsg={statusMsg}
                                 callStatus={callStatus}
                                 recordingStatus={recordingStatus}
                                 setRecordingStatus={setRecordingStatus}
                                 codeAttached={codeAttached}
+                                isThinking={isThinking}
                             />
                             <div className="absolute top-4 right-4 z-10">
                                 <VoiceWidget

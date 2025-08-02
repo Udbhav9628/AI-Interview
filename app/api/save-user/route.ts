@@ -35,6 +35,7 @@ export async function POST(req: Request) {
       technology: rest.technology,
       targetCompany: rest.targetCompany,
       experienceLevel: rest.experienceLevel,
+      interviewFocus: rest.interviewFocus,
     });
     return NextResponse.json({ success: true, updated: true });
   } else {
@@ -80,6 +81,7 @@ export async function GET(req: Request) {
         technology: data?.technology ?? null,
         experienceLevel: data?.experienceLevel ?? null,
         targetCompany: data?.targetCompany ?? null,
+        interviewFocus: data?.interviewFocus ?? null,
         balance: data?.balance ?? 0,
       }),
       {
