@@ -248,13 +248,14 @@ ${code}
         if (!userProfile) return;
 
         const ragIncludedInSystemPrompt = openingPrompt({
-            technology: userProfile.technology?.[0],
+            technology: userProfile.technology,
             userProfile: {
                 techStack: userProfile.technology?.join(", ") || "",
                 experience: userProfile.experienceLevel,
             },
             userName: userProfile.name,
             targetCompany: userProfile.targetCompany || "",
+            interviewFocus: userProfile.interviewFocus,
             memory,
         });
         setPrompts((pre: any[]) => [
@@ -495,18 +496,20 @@ ${code}
                     name: data.name,
                     technology: data.technology,
                     targetCompany: data.targetCompany,
+                    interviewFocus: data.interviewFocus,
                 };
                 setSelectedTopic(data.technology?.[0]);
                 if (data) {
                     startInterview(
                         openingPrompt({
-                            technology: userProfileData.technology?.[0],
+                            technology: userProfileData.technology,
                             userProfile: {
                                 techStack: userProfileData.technology?.join(", ") || "",
                                 experience: userProfileData.experienceLevel,
                             },
                             userName: userProfileData.name,
                             targetCompany: userProfileData.targetCompany || "",
+                            interviewFocus: userProfileData.interviewFocus,
                             memory: "",
                         })
                     );
