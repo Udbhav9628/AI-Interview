@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { ChevronLeft, ChevronRight, Check, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -11,7 +11,6 @@ import { useRouter } from "next/navigation"
 import ProgressIndicator from "@/components/progress-indicator"
 import SettingsReminder from "@/components/settings-reminder"
 import TargetCompanySelection from "@/components/steps/target-company-selection"
-import { useSearchParams } from "next/navigation";
 import { useToast } from "@/components/ui/toast"
 import InterviewFocusSelection from "@/components/steps/interview-focus-selection"
 
@@ -21,21 +20,32 @@ export default function OnboardingFlow() {
     const router = useRouter()
     const { showToast } = useToast();
     const [currentStep, setCurrentStep] = useState(0)
-    const searchParams = useSearchParams();
     const [isSaving, setIsSaving] = useState(false);
 
-    const id = searchParams.get("id");
-    const exp = searchParams.get("exp");
-    const tech = searchParams.get("tech");
-    const target = searchParams.get("target");
-    const focus = searchParams.get("focus");
 
-    const [userData, setUserData] = useState(() => ({
-        technologies: tech ? tech.split(",") : [],
-        experienceLevel: exp || "",
-        targetCompany: target || "",
-        interviewFocus: focus || ""
-    }));
+    const [userData, setUserData] = useState({
+        technologies: [],
+        experienceLevel: "",
+        targetCompany: "",
+        interviewFocus: ""
+    });
+
+    // Only run on the client
+    useEffect(() => {
+        const searchParams = new URLSearchParams(window.location.search);
+
+        const exp = searchParams.get("exp");
+        const tech = searchParams.get("tech");
+        const target = searchParams.get("target");
+        const focus = searchParams.get("focus");
+
+        setUserData({
+            technologies: tech ? tech.split(",") : [],
+            experienceLevel: exp || "",
+            targetCompany: target || "",
+            interviewFocus: focus || ""
+        });
+    }, []);
 
     const steps = [
         {
@@ -123,69 +133,67 @@ export default function OnboardingFlow() {
     }, [isFirstStep, isSignedIn, isSecondStep, technologies, experienceLevel, isThirdStep, isFourthStep, targetCompany, interviewFocus])
 
     return (
-        <Suspense fallback={null}>
-            <div className="flex flex-col items-center justify-center min-h-screen px-4 py-12 bg-white">
-                <div className="w-full max-w-2xl">
-                    <div className="mb-8 text-center">
-                        <h1 className="text-3xl font-bold tracking-tight text-black sm:text-4xl">AI Mock Interview</h1>
-                        <p className="mt-2 text-lg text-gray-600">Set up your personalized interview experience</p>
-                    </div>
+        <div className="flex flex-col items-center justify-center min-h-screen px-4 py-12 bg-white">
+            <div className="w-full max-w-2xl">
+                <div className="mb-8 text-center">
+                    <h1 className="text-3xl font-bold tracking-tight text-black sm:text-4xl">AI Mock Interview</h1>
+                    <p className="mt-2 text-lg text-gray-600">Set up your personalized interview experience</p>
+                </div>
 
-                    <ProgressIndicator steps={steps} currentStep={currentStep} />
+                <ProgressIndicator steps={steps} currentStep={currentStep} />
 
-                    <div className="p-6 mt-8 bg-white border border-gray-200 rounded-lg shadow-sm">
-                        <AnimatePresence mode="wait">
-                            <motion.div
-                                key={currentStep}
-                                initial={{ opacity: 0, x: 20 }}
-                                animate={{ opacity: 1, x: 0 }}
-                                exit={{ opacity: 0, x: -20 }}
-                                transition={{ duration: 0.3 }}
-                                className="min-h-[350px]"
-                            >
-                                {steps[currentStep].component}
-                            </motion.div>
-                        </AnimatePresence>
+                <div className="p-6 mt-8 bg-white border border-gray-200 rounded-lg shadow-sm">
+                    <AnimatePresence mode="wait">
+                        <motion.div
+                            key={currentStep}
+                            initial={{ opacity: 0, x: 20 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={{ opacity: 0, x: -20 }}
+                            transition={{ duration: 0.3 }}
+                            className="min-h-[350px]"
+                        >
+                            {steps[currentStep].component}
+                        </motion.div>
+                    </AnimatePresence>
 
-                        <SettingsReminder />
+                    <SettingsReminder />
 
-                        <div className="flex justify-between mt-8">
-                            <Button
-                                onClick={handleBack}
-                                disabled={isFirstStep}
-                                className="bg-black text-white hover:bg-gray-800 disabled:bg-gray-300"
-                            >
-                                <ChevronLeft className="w-4 h-4 mr-2" />
-                                Back
-                            </Button>
-                            <Button
-                                onClick={handleNext}
-                                disabled={isNextDisabled || isSaving}
-                                className="bg-black text-white hover:bg-gray-800 disabled:bg-gray-300"
-                            >
-                                {isLastStep ? (
-                                    isSaving ? (
-                                        <>
-                                            <Loader2 className="w-12 h-4 mr-2 animate-spin" />
-                                            Saving...
-                                        </>
-                                    ) : (
-                                        <>
-                                            Complete
-                                            <Check className="w-4 h-4 ml-2" />
-                                        </>
-                                    )
+                    <div className="flex justify-between mt-8">
+                        <Button
+                            onClick={handleBack}
+                            disabled={isFirstStep}
+                            className="bg-black text-white hover:bg-gray-800 disabled:bg-gray-300"
+                        >
+                            <ChevronLeft className="w-4 h-4 mr-2" />
+                            Back
+                        </Button>
+                        <Button
+                            onClick={handleNext}
+                            disabled={isNextDisabled || isSaving}
+                            className="bg-black text-white hover:bg-gray-800 disabled:bg-gray-300"
+                        >
+                            {isLastStep ? (
+                                isSaving ? (
+                                    <>
+                                        <Loader2 className="w-12 h-4 mr-2 animate-spin" />
+                                        Saving...
+                                    </>
                                 ) : (
                                     <>
-                                        Next
-                                        <ChevronRight className="w-4 h-4 ml-2" />
+                                        Complete
+                                        <Check className="w-4 h-4 ml-2" />
                                     </>
-                                )}
-                            </Button>
-                        </div>
+                                )
+                            ) : (
+                                <>
+                                    Next
+                                    <ChevronRight className="w-4 h-4 ml-2" />
+                                </>
+                            )}
+                        </Button>
                     </div>
                 </div>
             </div>
-        </Suspense>
+        </div>
     )
 }
