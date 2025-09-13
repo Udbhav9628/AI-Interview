@@ -253,7 +253,7 @@ export default function TranscriptionPanel({
                 recordingStatus === 'ended'
               }
               className={cn(
-                "flex-1 min-w-0 py-4 text-sm sm:text-base font-medium rounded-full transition-all duration-300 truncate",
+                "flex-1 min-w-0 px-4 py-4 text-sm sm:text-base font-medium rounded-full transition-all duration-300 truncate",
                 getButtonColor(),
                 recordingStatus === 'recording' && "animate-pulse"
               )}

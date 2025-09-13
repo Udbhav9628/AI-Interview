@@ -83,6 +83,7 @@ export async function GET(req: Request) {
         targetCompany: data?.targetCompany ?? null,
         interviewFocus: data?.interviewFocus ?? null,
         balance: data?.balance ?? 0,
+        nextInterviewInstruction: data?.nextInterviewInstruction ?? null,
       }),
       {
         status: 200,

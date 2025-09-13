@@ -58,17 +58,18 @@ export default function ProfileDialog({ session }: { session: any }) {
     };
 
     const handleLogout = async () => {
-        setLogoutLoading(true);
-        setOpen(false); // Hide dialog immediately
+        // setLogoutLoading(true);
+        // setOpen(false); // Hide dialog immediately
 
-        try {
-            await signOut({ redirect: false });
-            showToast("Logged out successfully", "success");
-            router.push("/");
-        } catch (error) {
-            showToast("Error logging out", "error");
-            setLogoutLoading(false); // Reset loading state on error
-        }
+        // try {
+        //     await signOut({ redirect: false });
+        //     showToast("Logged out successfully", "success");
+        //     router.push("/");
+        // } catch (error) {
+        //     showToast("Error logging out", "error");
+        //     setLogoutLoading(false); // Reset loading state on error
+        // }
+        router.push("/feedback")
     };
 
     const fetchBalance = async () => {
@@ -98,17 +99,33 @@ export default function ProfileDialog({ session }: { session: any }) {
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
                 <button
-                    className="h-10 w-10 rounded-full border border-border bg-background hover:shadow-sm transition flex items-center justify-center text-sm font-medium hover:text-primary"
+                    className="h-10 w-10 rounded-full border border-border bg-background hover:shadow-sm transition flex items-center justify-center text-sm font-medium hover:text-primary overflow-hidden"
                     aria-label="Open profile menu"
                 >
-                    {getInitials(session.user?.name || "")}
+                    {session.user?.image ? (
+                        <img
+                            src={session.user.image}
+                            alt={session.user?.name || "User"}
+                            className="h-full w-full object-cover"
+                        />
+                    ) : (
+                        getInitials(session.user?.name || "")
+                    )}
                 </button>
             </DialogTrigger>
             <DialogContent className="w-96 rounded-2xl shadow-sm border border-border p-6 bg-background/95 backdrop-blur-sm">
                 <DialogTitle className="sr-only">Profile</DialogTitle>
                 <div className="flex flex-col items-center text-center gap-3">
                     <div className="relative h-20 w-20 rounded-full overflow-hidden bg-muted flex items-center justify-center text-2xl font-semibold text-primary">
-                        {getInitials(session.user?.name || "")}
+                        {session.user?.image ? (
+                            <img
+                                src={session.user.image}
+                                alt={session.user?.name || "User"}
+                                className="h-full w-full object-cover"
+                            />
+                        ) : (
+                            getInitials(session.user?.name || "")
+                        )}
                     </div>
                     <div className="text-lg font-semibold">{session.user?.name}</div>
                     <div className="text-sm text-muted-foreground">{session.user?.email}</div>

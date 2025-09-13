@@ -2,12 +2,10 @@
 
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Mic, MicOff, Phone, MessageSquare } from "lucide-react"
+import { Phone, MessageSquare } from "lucide-react"
 import { formatTime } from "@/lib/utils"
 import InterviewerAvatar from "../public/InterviewerAvatar.png";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-
-const TOTAL = 20 * 60
 
 interface VoiceWidgetProps {
   status: "connecting" | "connected" | "ended"
@@ -47,7 +45,7 @@ export default function VoiceWidget({
                 }`}
             >
               {status === "connected"
-                ? `Connected · ${formatTime(Math.max(TOTAL - elapsedTime, 0))}`
+                ? `Connected · ${formatTime(elapsedTime)}`
                 : status === "connecting"
                   ? "Connecting..."
                   : "Call Ended"}
