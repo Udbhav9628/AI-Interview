@@ -24,27 +24,25 @@ export default function VoiceCallInterface({
   onEndCall,
   onToggleTranscription,
 }: VoiceCallInterfaceProps) {
-  const TOTAL = 20 * 60
-
-  const remaining = Math.max(TOTAL - elapsedTime, 0)
 
   const statusText =
-    remaining === 0
-      ? "Session Complete"
-      : status === "connected"
-        ? "Connected"
-        : status === "connecting"
-          ? "Connecting..."
-          : "Call Ended"
+    status === "connected"
+      ? "Connected"
+      : status === "connecting"
+        ? "Connecting..."
+        : status === "ended"
+          ? "Call Ended"
+          : "";
 
   const statusColor =
-    remaining === 0
-      ? "bg-gray-500 text-gray-400"
-      : status === "connected"
-        ? "bg-green-500 text-green-400"
-        : status === "connecting"
-          ? "bg-yellow-500 text-yellow-400"
-          : "bg-red-500 text-red-400"
+    status === "connected"
+      ? "bg-green-500 text-green-400"
+      : status === "connecting"
+        ? "bg-yellow-500 text-yellow-400"
+        : status === "ended"
+          ? "bg-red-500 text-red-400"
+          : "bg-gray-500 text-gray-400";
+
 
   return (
     <Card className="w-full max-w-2xl mx-auto mt-20 bg-gray-800/50 backdrop-blur-md border-gray-700 shadow-xl rounded-xl overflow-hidden">
@@ -70,7 +68,9 @@ export default function VoiceCallInterface({
             <div className={`text-lg font-medium ${statusColor.split(" ")[1]}`}>
               {statusText}
             </div>
-            <div className="text-gray-400 mt-2">Time Remaining: {formatTime(remaining)}</div>
+            <div className="text-gray-400 mt-2">
+              Call Duration: {formatTime(elapsedTime)}
+            </div>
           </div>
 
           <div className="flex items-center justify-center space-x-6 mt-8">

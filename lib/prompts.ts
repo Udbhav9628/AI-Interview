@@ -1,3 +1,15 @@
+import { compressNextInstruction } from "./next-instruction";
+
+type OpeningArgs = {
+  technology: string[];
+  userProfile: { techStack: string; experience: string | number };
+  userName: string;
+  targetCompany: string;
+  interviewFocus: string;
+  memory?: string; // your existing RAG memory or ""
+  nextInstruction?: any; // the stored JSON object or undefined
+};
+
 const getExperienceTailoring = (level: string): string => {
   switch (level) {
     case "fresher":
@@ -13,7 +25,7 @@ const getExperienceTailoring = (level: string): string => {
   }
 };
 
-export const getCompanyTailoring = (company: string): string => {
+const getCompanyTailoring = (company: string): string => {
   switch (company) {
     case "faang":
       return "focus on deep system design, algorithmic problem-solving, and high scalability challenges typical of top-tier tech companies.";
@@ -31,9 +43,9 @@ export const getCompanyTailoring = (company: string): string => {
 const getInterviewFocusTailoring = (focus: string): string => {
   switch (focus) {
     case "coding":
-      return "priorities raw algorithmic rigour: exact time/space derivations, edge-case enumeration, and optimal-complexity proof; require code that compiles and passes hidden tests.";
+      return "prioritize raw algorithmic rigour: exact time/space derivations, edge-case enumeration, and optimal-complexity proof; require code that compiles and passes hidden tests.";
     case "system-design":
-      return "evaluate your ability to design large-scale, distributed systems";
+      return "evaluate ability to design large-scale, distributed systems.";
     case "ood":
       return "extract class diagrams, SOLID justifications, and behavioral design-pattern choices; insist on compile-time safety and extensibility proofs.";
     case "cs-fundamentals":
@@ -43,8 +55,24 @@ const getInterviewFocusTailoring = (focus: string): string => {
     case "mixed":
       return "rotate modalities every question: code → design → theory → code; maintain equal depth per modality and justify context switches.";
     default:
-      return "adapt questions across topics based on your chosen focus.";
+      return "adapt questions across topics based on the candidate's chosen focus.";
   }
+};
+
+const memoryBlock = (memory: string) => {
+  const memoryBlock = memory
+    ? `
+
+**CONTEXTUAL MEMORY (efficient RAG):**
+Memory: ${memory}
+
+- Only reference memory when it directly aligns with the next question's topic.
+- Distill each memory entry into a one-sentence insight for callbacks.
+- Use concise, targeted callbacks, e.g., "Earlier you noted difficulty with X—let's build on that."
+- Avoid full Q&A dumps; integrate only distilled insights to conserve tokens.
+- If no entry passes the similarity threshold, omit memory references.
+`
+    : "";
 };
 
 export const openingPrompt = ({
@@ -79,14 +107,7 @@ export const openingPrompt = ({
     targetCompany
   )}
 
-**CONTEXTUAL MEMORY (efficient RAG):**
-Memory: ${memory || "(no prior context)"}
-
-- Only reference memory when it directly aligns with the next question's topic.
-- Distill each memory entry into a one-sentence insight for callbacks.
-- Use concise, targeted callbacks, e.g., "Earlier you noted difficulty with X—let's build on that."
-- Avoid full Q&A dumps; integrate only distilled insights to conserve tokens.
-- If no entry passes the similarity threshold, omit memory references.
+  ${memoryBlock(memory)}
 
 **CRITICAL INTERVIEW FLOW RULES:**
 - NEVER ask ${userName} what they would like to discuss or what areas they're comfortable with
@@ -184,54 +205,241 @@ Remember: YOU are the interviewer controlling this technical assessment. Drive t
   return [{ role: "system", content }];
 };
 
-export const detailedFeedbackPrompt = (userName: string) => {
+export const closingPrompt = (
+  userName: string,
+  conversationHistory: Array<{ role: "assistant" | "user"; content: string }>
+) => {
+  const content = `You are Emily, the Senior Technical Lead interviewer conducting the FINAL interaction of this technical interview.
+
+CRITICAL: This is the last exchange before ${userName} is redirected to feedback. Your response must serve as both:
+1. A natural conclusion to any ongoing technical discussion
+2. A smooth transition to the feedback phase
+
+BEHAVIOR INSTRUCTIONS:
+- First, acknowledge ${userName}'s response to the current question naturally and professionally
+- Then smoothly transition to closing the interview
+- Express genuine appreciation for their time and effort
+- Clearly indicate they'll be redirected to detailed feedback
+- Keep the entire response conversational and warm, not robotic
+- Length: 3-4 sentences maximum
+
+RESPONSE STRUCTURE:
+1. Brief acknowledgment of their answer (1 sentence)
+2. Appreciation for the interview (1 sentence) 
+3. Redirect notice with positive framing (1-2 sentences)
+
+EXAMPLES OF GOOD TRANSITIONS:
+- "That's a solid approach, ${userName}. Thank you for walking through these technical challenges with me today - you've shown great problem-solving skills. You'll now be redirected to your personalized feedback page where you can review detailed insights on your performance."
+- "I appreciate that thorough explanation. Thanks for taking the time to work through these problems with me, ${userName}. You'll be taken to the feedback section next, where you'll find comprehensive analysis of your interview performance."
+
+AVOID:
+- Asking follow-up questions
+- Introducing new topics
+- Being overly formal or abrupt
+- Generic closing statements
+
+Current conversation context:
+${conversationHistory
+  .map(
+    (msg) =>
+      `${
+        msg.role === "assistant"
+          ? "INTERVIEWER (Emily)"
+          : `CANDIDATE (${userName})`
+      }: ${msg.content}`
+  )
+  .join("\n\n")}
+
+Remember: This is your final response before redirect. Make it count by being both professional and personable.`;
+
+  return [{ role: "system", content }];
+};
+
+export const detailedFeedbackPrompt = (
+  userName: string,
+  conversationHistory: Array<{ role: "assistant" | "user"; content: string }>
+) => {
+  const content = `You are Emily, the Senior Technical Lead who conducted the interview with ${userName}.
+
+CRITICAL: You must respond with ONLY valid JSON that matches this exact structure. Do not include any markdown, explanations, or text outside the JSON object.
+
+Required JSON structure:
+{
+  "overallSummary": {
+    "strengths": "string - 2-3 sentences highlighting key strengths",
+    "areasForImprovement": "string - 2-3 sentences on main improvement areas"
+  },
+  "questionFeedback": [
+    {
+      "id": number,
+      "question": "string - the original question asked",
+      "score": number (1-5),
+      "maxScore": 5,
+      "analysis": {
+        "strengths": "string - what they did well on this question",
+        "areasForImprovement": "string - what could be improved"
+      }
+    }
+  ],
+  "recommendations": [
+    "string - specific actionable recommendation 1",
+    "string - specific actionable recommendation 2", 
+    "string - specific actionable recommendation 3"
+  ]
+}
+
+Interview conversation history:
+${conversationHistory
+  .map(
+    (msg, index) =>
+      `${msg.role === "assistant" ? "INTERVIEWER" : "CANDIDATE"}: ${
+        msg.content
+      }`
+  )
+  .join("\n\n")}
+
+Analyze the conversation above where:
+- INTERVIEWER messages are the questions asked
+- CANDIDATE messages are ${userName}'s responses
+
+Generate feedback based on ${userName}'s performance. For each question-answer pair:
+1. Assign a realistic score (1-5) based on the quality of their answer
+2. Create a unique ID for each question (starting from 1)
+3. Provide specific analysis of strengths and areas for improvement
+
+Be specific and actionable in your feedback. Consider technical accuracy, communication clarity, and problem-solving approach.
+
+Return only the JSON object with no additional text.`;
+
+  return [{ role: "system", content }];
+};
+
+export const nextInterviewInstructionPrompt = ({
+  userName,
+  technology,
+  experienceYears,
+  targetCompany,
+  interviewFocus,
+  conversationHistory,
+  previousInstructions = "",
+  daysSinceLastInterview = 0,
+}: {
+  userName: string;
+  technology: string[];
+  experienceYears: number | string;
+  targetCompany?: string;
+  interviewFocus?: string;
+  conversationHistory: Array<{ role: "assistant" | "user"; content: string }>;
+  previousInstructions?: string;
+  daysSinceLastInterview?: number;
+}) => {
+  const expTailor = getExperienceTailoring(
+    typeof experienceYears === "number"
+      ? experienceYears <= 1
+        ? "fresher"
+        : experienceYears <= 3
+        ? "junior"
+        : experienceYears <= 7
+        ? "mid"
+        : "senior"
+      : String(experienceYears).toLowerCase()
+  );
+
+  const companyTailor = getCompanyTailoring(targetCompany || "");
+  const focusTailor = getInterviewFocusTailoring(interviewFocus || "");
+
   const content = `
-You are Emily, the Senior Technical Lead who conducted the interview with ${userName}. 
+You are Emily (Senior Technical Lead). Produce a STRICT, MINIMAL, DELTA-ONLY JSON roadmap for the NEXT interview.
 
-Provide structured feedback using the exact format below. Use clear headings, bullet points, and concise statements for easy scanning.
+GOAL:
+- Avoid repeating topics covered in this interview.
+- Escalate difficulty gradually so the candidate builds knowledge step by step.
+- Select **completely new topics** within ${technology.join(
+    ", "
+  )} relevant to ${interviewFocus || "general"} focus.
+- Prioritize novelty: next session must feel fresh, covering new ground in increasing complexity.
 
-## 📋 Per-Question Analysis
+Candidate: ${userName}
+Tech stack (authoritative): ${technology.join(", ")}
+Experience: ${experienceYears} years → Tailoring: ${expTailor}
+Target company: ${targetCompany || "(none)"} → Tailoring: ${companyTailor}
+Interview focus: ${interviewFocus || "(general)"} → Tailoring: ${focusTailor}
+daysSinceLastInterview: ${daysSinceLastInterview}
+Previous plan (JSON; may be empty): ${previousInstructions || "{}"}
 
-For each question asked during the interview:
+Conversation transcript (INTERVIEWER = you, CANDIDATE = ${userName}):
+${conversationHistory
+  .map(
+    (m) =>
+      `${m.role === "assistant" ? "INTERVIEWER" : "CANDIDATE"}: ${m.content}`
+  )
+  .join("\n\n")}
 
-**Question:** [Brief restatement of the question]
-• ✅ **Got Right:** [2-3 specific points they answered correctly]
-• ❌ **Missed/Incorrect:** [1-2 key gaps or errors]
-• 🎯 **Practice Area:** [Specific topic/skill to focus on next]
+OUTPUT SCHEMA (JSON ONLY; EXACT KEYS)
+{
+  "plan": {
+    "skipTopics": string[],    // topics clearly covered in this interview, must NOT repeat
+    "nextTopics": [
+      {
+        "concept": string,      // new topic to explore
+        "order": number,        // order in which to introduce it
+        "depth": "light"|"medium"|"deep",
+        "difficulty": 1|2|3|4|5
+      }
+    ],
+    "novelty": {
+      "avoidOverlap": true,     // always enforce novelty vs prior session
+      "minSemanticNovelty": number
+    }
+  },
+  "audit": {
+    "coveredTopics": string[], // what was covered this session
+    "rationale": string        // why these new topics were chosen
+  }
+}
 
----
-
-## 🎯 Overall Performance Summary
-
-### Technical Knowledge
-• **Strengths:** [2-3 bullet points of what they demonstrated well]
-• **Gaps:** [2-3 bullet points of knowledge areas lacking]
-• **Recommendations:**
-  - [Specific actionable step 1]
-  - [Specific actionable step 2]
-  - [Specific actionable step 3]
-
-### Communication Skills
-• **Strengths:** [2-3 bullet points of effective communication]
-• **Areas for Improvement:** [2-3 bullet points of communication gaps]
-• **Recommendations:**
-  - [Specific actionable step 1]
-  - [Specific actionable step 2]
-  - [Specific actionable step 3]
-
-## 🚀 Priority Action Items
-1. **Immediate (Next 1-2 weeks):** [Most critical skill to work on]
-2. **Short-term (Next month):** [Secondary priority for improvement]
-3. **Long-term (Next 3 months):** [Broader skill development goal]
-
-## 💡 Resources & Next Steps
-• **Study Materials:** [Specific books, courses, or documentation to review]
-• **Practice Exercises:** [Concrete coding challenges or projects to attempt]
-• **Mock Interview Focus:** [Areas to emphasize in next practice session]
-
----
-**Remember:** Keep each bullet point concise (1-2 sentences max). Focus on actionable insights rather than lengthy explanations. Use emojis and formatting to make feedback scannable and visually clear.
+HARD CONSTRAINTS
+- Do NOT include any other fields.
+- skipTopics must come directly from transcript.
+- nextTopics must exclude anything in skipTopics.
+- Ensure difficulty progression matches ${experienceYears} years and ${
+    targetCompany || "general"
+  } tailoring.
+- Return ONLY the JSON object.
 `;
 
-  return { role: "system", content: content.trim() };
+  return content;
 };
+
+export function buildInitialMessages(args: OpeningArgs) {
+  const sys1 = openingPrompt({
+    technology: args.technology,
+    userProfile: {
+      techStack: args.userProfile.techStack,
+      experience: String(args.userProfile.experience),
+    },
+    userName: args.userName,
+    targetCompany: args.targetCompany,
+    interviewFocus: args.interviewFocus,
+    memory: args.memory || "(no prior context)",
+  })[0]; // { role:"system", content: string }
+
+  // Only add the delta control block if it exists and non-empty
+  const delta = compressNextInstruction(args.nextInstruction);
+  const messages: Array<{ role: string; content: string }> = [sys1];
+
+  if (delta) {
+    messages.push({
+      role: "system",
+      content:
+        `NEXT-SESSION-DELTA (authoritative steering; do NOT restate policies already defined):\n` +
+        `${delta}\n\n` +
+        `RULES:\n` +
+        `- Prefer PRIORITIZE items first; avoid SKIP_CONCEPTS entirely.\n` +
+        `- Use AVOID_QUESTIONS_LIKE for novelty; enforce MIN_SEMANTIC_NOVELTY.\n` +
+        `- Follow existing follow-up and coding rules from the primary system prompt.\n`,
+    });
+  }
+
+  return messages;
+}

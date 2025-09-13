@@ -69,19 +69,26 @@ export default async function Home() {
                   {session ? (
                     <StartPracticeButton />
                   ) : (
-                    <Link
-                      href={"/getstarted"}
-                      passHref
-                    >
-                      <Button size="lg" className="gap-1">
+                    <Link href={"/getstarted"} passHref>
+                      <Button
+                        size="lg"
+                        className="gap-1 w-full sm:w-[180px] justify-center items-center"
+                      >
                         Start Practicing <ArrowRight className="h-4 w-4" />
                       </Button>
                     </Link>
                   )}
-                  <Button size="lg" variant="outline">
+
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="w-full sm:w-[180px] justify-center items-center"
+                  >
                     Watch Demo
                   </Button>
                 </div>
+
+
                 <div className="flex items-center gap-2 text-sm">
                   <div className="flex">
                     {Array(5)

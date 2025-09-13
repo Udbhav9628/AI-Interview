@@ -7,7 +7,6 @@ import VoiceWidget from "@/components/voice-widget"
 import CodeInputModal from "@/components/code-input-modal"
 import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
-import { detailedFeedbackPrompt, openingPrompt } from "@/lib/prompts"
 import {
     AlertDialog,
     AlertDialogContent,
@@ -18,9 +17,9 @@ import {
     AlertDialogAction,
     AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
-import { useToast } from "@/components/ui/toast"
+import { useToast } from "@/components/ui/toast";
 
-const timeOutTime = 1200; //20 Min Interview session
+const maxQuestion = 2;
 
 type StreamMessage =
     | { type: "status"; message: string }
@@ -36,6 +35,7 @@ export default function Home() {
 
     const isEnded = useRef(false);
     const upsertTrack = useRef([]);
+    const noOfQuestionAsked = useRef(0)
     const hasStarted = useRef(false)
     const isPlayingRef = useRef(false);
     const audioQueueRef = useRef<string[]>([]);
@@ -59,10 +59,9 @@ export default function Home() {
     const [codeAttached, setCodeAttached] = useState<string | false>(false);
 
     const [userProfile, setUserProfile] = useState<any>(null)
-    const [isCodeModalOpen, setIsCodeModalOpen] = useState(false)
     const [statusMsg, setStatusMsg] = useState<string | null>(null);
+    const [isCodeModalOpen, setIsCodeModalOpen] = useState(false)
     const [showTranscription, setShowTranscription] = useState(false)
-    const [selectedTopic, setSelectedTopic] = useState('React Native')
     const [callStatus, setCallStatus] = useState<"connecting" | "connected" | "ended">("connecting")
     const [recordingStatus, setRecordingStatus] = useState<"idle" | "recording" | "ready" | "sending" | "transcribing" | "ended">(
         "idle",
@@ -71,6 +70,8 @@ export default function Home() {
     const [showEndCallConfirm, setShowEndCallConfirm] = useState(false);
     const [pendingEndCall, setPendingEndCall] = useState<null | (() => void)>(null);
     const [isThinking, setIsThinking] = useState(false);
+
+    const isFinalInteractionRef = useRef(false);
 
     const playNextAudio = () => {
         if (abortControllerRef.current?.signal.aborted) {
@@ -84,6 +85,11 @@ export default function Home() {
             if (!hasShownTranscription.current) {
                 setShowTranscription(true)
                 hasShownTranscription.current = true
+            }
+
+            // ✅ Redirect here when all audio has finished
+            if (isFinalInteractionRef.current) {
+                redirectToFeedbackPage(prompts);
             }
             return;
         }
@@ -101,6 +107,7 @@ export default function Home() {
             playNextAudio();
         });
     };
+
 
     const handleEndCall = async () => {
         if (callStatus === "connected" && recordingStatus === "ended") {
@@ -219,7 +226,6 @@ ${code}
                     qna: upsertTrack.current,
                     metadata: {
                         userId: session?.user?.id,
-                        // topic: selectedTopic
                     },
                     userId: session?.user?.id
                 }
@@ -231,41 +237,43 @@ ${code}
         }
     }
 
-    const ragImplementation = async (question: String) => {
-        const data = {
-            queryText: question,
-            userId: session?.user?.id,
+    const ragImplementation = async (question: string) => {
+        if (!session?.user?.id) return;
+        try {
+            const data = { queryText: question, userId: session.user.id };
+            const res = await retrieve(data);
+            const queriedText = await res?.json();
+
+            const results: any[] = Array.isArray(queriedText?.results) ? queriedText.results : [];
+
+            if (!results.length) {
+                setUserProfile((prev: any) => ({ ...(prev || {}), memory: "" }));
+                return;
+            }
+
+            // Keep at most 5 items, and be defensive about field names
+            const memoryInsights = results.slice(0, 5).map((item, idx) => {
+                const q = (item.question || item.pageContent || "").toString().trim();
+                const a = (item.answer || item.metadata?.answer || "").toString().trim();
+                const id = item.id || item.firebaseId || `item-${idx + 1}`;
+                return `${idx + 1}. (${id}) ${userProfile?.name || "You"} answered: "${a}" when asked: "${q}"`;
+            });
+
+            const memory = memoryInsights.join("\n");
+
+            setUserProfile((prev: any) => ({
+                ...(prev || {}),
+                memory,
+            }));
+        } catch (err) {
+            console.error("ragImplementation error:", err);
         }
-        const res = await retrieve(data);
-        const queriedText = await res?.json();
-        const memoryInsights = queriedText?.results?.map((item: { pageContent: string; metadata: { answer: string } }, idx: number) => {
-            const q = item?.pageContent?.trim();
-            const a = item?.metadata?.answer?.trim();
-            return `${idx + 1}. ${userProfile?.name || "You"} answered: "${a}" when asked: "${q}"`;
-        });
-        const memory = memoryInsights.join('\n');
-
-        if (!userProfile) return;
-
-        const ragIncludedInSystemPrompt = openingPrompt({
-            technology: userProfile.technology,
-            userProfile: {
-                techStack: userProfile.technology?.join(", ") || "",
-                experience: userProfile.experienceLevel,
-            },
-            userName: userProfile.name,
-            targetCompany: userProfile.targetCompany || "",
-            interviewFocus: userProfile.interviewFocus,
-            memory,
-        });
-        setPrompts((pre: any[]) => [
-            ...ragIncludedInSystemPrompt,
-            ...pre.slice(1)
-        ]);
-    }
+    };
 
     const appendPrompt = async (newPrompt: { role: string; content: string }) => {
-        if (elapsedTime >= timeOutTime) {
+        console.log("in here noOfQuestionAsked", noOfQuestionAsked.current)
+        console.log("maxQuestion =", maxQuestion);
+        if (noOfQuestionAsked.current >= maxQuestion) {
             await feedback();
             return;
         }
@@ -280,7 +288,19 @@ ${code}
             setCodeAttached(null);
         }
 
-        await startChatStream([...prompts, lastQuestion, newPrompt])
+        const userData = {
+            technology: userProfile.technology,
+            userProfile: {
+                techStack: userProfile.technology?.join(", ") || "",
+                experience: userProfile.experienceLevel,
+            },
+            userName: userProfile.name,
+            targetCompany: userProfile.targetCompany || "",
+            interviewFocus: userProfile.interviewFocus,
+            memory: userProfile?.memory || "",
+        }
+
+        await startChatStream([...prompts, lastQuestion, newPrompt], false, false, userData)
         if (prompts?.length > 5) {
             setPrompts((pre: any[]) => [pre[0], ...pre.slice(pre.length - 5, pre.length), lastQuestion, newPrompt]);
         } else {
@@ -290,11 +310,11 @@ ${code}
         upsertTrack.current = [...upsertTrack.current, { question: lastQuestion.content, answer: newPrompt.content }]
     }
 
-    const startInterview = async (prompt: Array<any>) => {
+    const startInterview = async (userData: any) => {
         if (session?.user?.id) {
             try {
-                await startChatStream(prompt)
-                setPrompts(prompt)
+                await startChatStream([], false, true, userData)
+                // setPrompts(prompt)
             } catch {
                 showToast("Something went wrong, Redirecting to home page., Try again", "error")
                 router.replace("/")
@@ -302,12 +322,10 @@ ${code}
         }
     }
 
-    const startChatStream = async (prompt: any, feedback = false) => {
+    const startChatStream = async (prompt: any, feedback = false, startingInterview = false, userData: any, isLastInteraction = false) => {
         setIsThinking(true);
         const controller = new AbortController();
         abortControllerRef.current = controller;
-
-        setStatusMsg("Connecting…");
 
         audioQueueRef.current = [];
         isPlayingRef.current = false;
@@ -319,7 +337,7 @@ ${code}
             method: "POST",
             headers: { "Content-Type": "application/json" },
             signal: controller.signal,
-            body: JSON.stringify({ prompt, feedback }),
+            body: JSON.stringify({ prompt, feedback, startingInterview, userData, isLastInteraction }),
         })
             .then(async (res) => {
                 if (!res.ok) {
@@ -372,9 +390,14 @@ ${code}
                                         break;
                                     case "complete":
                                         setStatusMsg("✅ Complete");
+                                        noOfQuestionAsked.current = noOfQuestionAsked.current + 1;
                                         ragImplementation(completeResponse);
                                         if (!creditsDeducted && !feedback) {
                                             await deductCredits();
+                                        }
+                                        if (isLastInteraction) {
+                                            isFinalInteractionRef.current = true;
+                                            redirectToFeedbackPage(prompts);
                                         }
                                         break;
                                     default:
@@ -399,12 +422,48 @@ ${code}
             });
     }
 
+    const storeNextInterviewInstruction = async (conversationHistory: any[]) => {
+        try {
+            const payload = {
+                googleId: session?.user?.id,
+                userName: userProfile?.name,
+                technology: userProfile?.technology,
+                experienceYears: userProfile?.experienceLevel,
+                targetCompany: userProfile?.targetCompany,
+                interviewFocus: userProfile?.interviewFocus,
+                conversationHistory,                 // [{role:"assistant"|"user", content:string}]
+                daysSinceLastInterview: 0,           // or compute if you track timestamps
+            };
+            // don't block UX
+            fetch("/api/next-instruction", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+                keepalive: true,                     // survives page unloads
+            }).catch(() => { });
+        } catch { /* swallow */ }
+    };
+
+
+    const redirectToFeedbackPage = (entireConversation: any) => {
+        const userData = { ...userProfile, avatarUrl: session?.user?.image }
+
+        const params = new URLSearchParams({
+            userProfile: JSON.stringify(userData),
+            entireConversation: JSON.stringify(entireConversation),
+        });
+
+        // ✅ kick off instruction generation (non-blocking)
+        storeNextInterviewInstruction(entireConversation);
+
+        router.replace(`/feedback?${params.toString()}`);
+    }
+
     const feedback = async () => {
         if (isEnded.current) return;
         isEnded.current = true;
         setRecordingStatus("ended")
-        const endingSystemPrompt = detailedFeedbackPrompt("Vikram");
-        const entireConversation: { role: string; content: string }[] = [endingSystemPrompt]
+        const entireConversation: { role: "assistant" | "user"; content: string; }[] = []
         messages.forEach(item => {
             if (item.sender === "interviewer") {
                 entireConversation.push({
@@ -418,10 +477,22 @@ ${code}
                 })
             }
         })
-        await startChatStream(entireConversation, true);
+
+        const userData = {
+            technology: userProfile.technology,
+            userProfile: {
+                techStack: userProfile.technology?.join(", ") || "",
+                experience: userProfile.experienceLevel,
+            },
+            userName: userProfile.name,
+            targetCompany: userProfile.targetCompany || "",
+            interviewFocus: userProfile.interviewFocus,
+            memory: userProfile?.memory || "",
+        }
+        await startChatStream(entireConversation, false, false, userData, true);
     }
 
-    const openCode = (code: string) => {
+    const openCode = () => {
         setIsCodeModalOpen(true)
     }
 
@@ -498,21 +569,19 @@ ${code}
                     targetCompany: data.targetCompany,
                     interviewFocus: data.interviewFocus,
                 };
-                setSelectedTopic(data.technology?.[0]);
                 if (data) {
-                    startInterview(
-                        openingPrompt({
-                            technology: userProfileData.technology,
-                            userProfile: {
-                                techStack: userProfileData.technology?.join(", ") || "",
-                                experience: userProfileData.experienceLevel,
-                            },
-                            userName: userProfileData.name,
-                            targetCompany: userProfileData.targetCompany || "",
-                            interviewFocus: userProfileData.interviewFocus,
-                            memory: "",
-                        })
-                    );
+                    startInterview({
+                        technology: userProfileData.technology,
+                        userProfile: {
+                            techStack: userProfileData.technology?.join(", ") || "",
+                            experience: userProfileData.experienceLevel,
+                        },
+                        userName: userProfileData.name,
+                        targetCompany: userProfileData.targetCompany || "",
+                        interviewFocus: userProfileData.interviewFocus,
+                        memory: userProfile?.memory || "",
+                        nextInstruction: data?.nextInterviewInstruction
+                    });
                     setUserProfile(userProfileData);
                 } else {
                     showToast("Something went wrong, Redirecting to home page., Try again", "error")

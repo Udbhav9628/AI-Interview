@@ -34,7 +34,7 @@ export default function StartPracticeButton({ variant = "default" }: { variant?:
         <Button
             size="lg"
             variant={variant}
-            className="gap-1 w-[180px] justify-center items-center"
+            className="gap-1 w-full sm:w-[180px] justify-center items-center"
             onClick={handleClick}
             disabled={loading}
         >

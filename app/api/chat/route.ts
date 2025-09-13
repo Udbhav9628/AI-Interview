@@ -1,5 +1,11 @@
 import getAccessToken from "@/lib/accessToken";
 import cleanForTTS from "@/lib/cleanMarkdown";
+import {
+  buildInitialMessages,
+  closingPrompt,
+  detailedFeedbackPrompt,
+  openingPrompt,
+} from "@/lib/prompts";
 import OpenAI from "openai";
 
 export const runtime = "edge";
@@ -22,7 +28,34 @@ export async function POST(req: Request) {
     });
   }
 
-  const { prompt, feedback } = body;
+  const {
+    prompt: userResponses,
+    feedback,
+    startingInterview,
+    userData,
+    isLastInteraction,
+  } = body;
+  let prompt: any[] = [];
+
+  const systemPrompt = buildInitialMessages(userData);
+  if (startingInterview) {
+    prompt = systemPrompt;
+  } else if (isLastInteraction) {
+    const LastInteractionSystemPrompt = closingPrompt(
+      userData.userName,
+      userResponses
+    );
+    prompt = [...LastInteractionSystemPrompt];
+  } else if (feedback) {
+    const feedbackSystemPrompt = detailedFeedbackPrompt(
+      userData.userName,
+      userResponses
+    );
+    prompt = [...feedbackSystemPrompt];
+  } else {
+    prompt = [...systemPrompt, ...userResponses];
+  }
+
   if (!prompt || !Array.isArray(prompt)) {
     return new Response(
       JSON.stringify({
@@ -50,6 +83,7 @@ export async function POST(req: Request) {
         try {
           sendSSE({ type: "status", message: "Starting chat completion..." });
 
+          console.log("prompt ===========================", prompt);
           const chatStream = await openai.chat.completions.create({
             model: "gpt-4o",
             messages: prompt,
