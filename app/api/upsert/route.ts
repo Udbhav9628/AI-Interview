@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { upsertQnAToPinecone } from "@/lib/upsertPinecone";
-import { getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { initializeApp, getApps, cert } from "firebase-admin/app";
 
 export const runtime = "nodejs";
@@ -44,8 +44,7 @@ export async function POST(req: NextRequest) {
         userId,
         question,
         answer,
-        metadata: metadata || {},
-        createdAt: new Date().toISOString(),
+        createdAt: FieldValue.serverTimestamp(),
       });
 
       // ✅ Only store question semantics in Pinecone

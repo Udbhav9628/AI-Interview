@@ -1,14 +1,16 @@
-import { compressNextInstruction } from "./next-instruction";
-
-type OpeningArgs = {
-  technology: string[];
-  userProfile: { techStack: string; experience: string | number };
-  userName: string;
-  targetCompany: string;
-  interviewFocus: string;
-  memory?: string; // your existing RAG memory or ""
-  nextInstruction?: any; // the stored JSON object or undefined
+type Topic = {
+  name?: string;
+  action?: "skip" | "escalate" | "review" | string;
+  nextDepth?: string;
+  nextDifficulty?: number;
 };
+
+type PreviousSessionPlan =
+  | {
+      topics?: Topic[];
+      newTopics?: { concept?: string }[];
+    }
+  | undefined;
 
 const getExperienceTailoring = (level: string): string => {
   switch (level) {
@@ -73,6 +75,69 @@ Memory: ${memory}
 - If no entry passes the similarity threshold, omit memory references.
 `
     : "";
+  return memoryBlock;
+};
+
+export const interviewPlan = (
+  previousSessionPlan?: {
+    sessionPlan?: {
+      topics?: Array<{
+        name?: string;
+        action?: "review" | "escalate";
+        nextDepth?: "light" | "medium" | "deep";
+        nextDifficulty?: 1 | 2 | 3 | 4 | 5;
+        reason?: string;
+        evidence?: string;
+        proficiency?: number;
+      }>;
+      newTopics?: Array<{
+        concept?: string;
+        depth?: "light" | "medium" | "deep";
+        difficulty?: 1 | 2 | 3 | 4 | 5;
+        order?: number;
+        reason?: string;
+      }>;
+    };
+  },
+  techStack?: string[],
+  interviewFocus?: string
+) => {
+  const techHint =
+    techStack && techStack.length
+      ? techStack.join(", ")
+      : "candidate tech stack";
+  const focusHint = interviewFocus ?? "interview focus";
+
+  const instructionJSON = previousSessionPlan
+    ? "```json\n" + JSON.stringify(previousSessionPlan, null, 2) + "\n```"
+    : "(no prior session plan)";
+
+  return `**INTERVIEW FLOW & PLAN**
+
+SESSION INSTRUCTION (read first, follow strictly):
+${instructionJSON}
+
+# DATA KEYS (use these directly)
+- **Review queue:** \`sessionPlan.topics.filter(t => t.action === "review")\`
+- **Escalate queue:** \`sessionPlan.topics.filter(t => t.action === "escalate")\`
+- **New topics pool:** \`sessionPlan.newTopics\`
+
+# EXECUTION ALGORITHM
+1) **Pick next from Review queue** (if any), FIFO by original order in \`topics\`.
+   - Ask **one** focused question on \`t.name\`.
+   - Use \`t.nextDepth\` (default "light" for review) and \`t.nextDifficulty\` (1–2).
+   - Use \`t.reason\` / \`t.evidence\` only to shape the question; **do not** reveal them.
+
+2) If Review is empty, **pick next from Escalate queue** (FIFO).
+   - Ask **one** focused question pushing depth using \`t.nextDepth\` and \`t.nextDifficulty\`.
+   - Target applied reasoning, edge cases, and trade-offs.
+
+3) After each covered topic (review or escalate), **inject breadth**:
+   - Take **1–2 items** from \`sessionPlan.newTopics\` (ascending by \`order\` when available).
+   - For each \`n\`, ask **one** question aligned with \`${techHint} / ${focusHint}\`.
+   - Use \`n.depth\` and \`n.difficulty\`; no explanations.
+
+4) **Exhaustion rule:** If a queue empties, continue with the remaining queues. If all queues are exhausted, introduce new topics aligned with the candidate’s demonstrated proficiency, tech stack, and ${focusHint}.`;
 };
 
 export const openingPrompt = ({
@@ -82,6 +147,7 @@ export const openingPrompt = ({
   targetCompany,
   interviewFocus,
   memory = "",
+  instruction = null,
 }: {
   technology: string[];
   userProfile: {
@@ -92,13 +158,20 @@ export const openingPrompt = ({
   targetCompany: string;
   interviewFocus: string;
   memory?: string;
+  instruction: any;
 }) => {
   const content = `You are Emily, a seasoned Senior Technical Lead with over a decade of industry experience. You're conducting a rigorous ${technology} technical interview with ${userName}, who has ${
     userProfile.experience
   } year(s) of experience in ${
     userProfile.techStack
   }. This interview aims to test ${userName}'s knowledge of ${technology} concepts and challenge their technical understanding.
-  
+
+${
+  instruction
+    ? JSON.stringify(interviewPlan(instruction, technology, interviewFocus))
+    : ""
+}
+
 **INTERVIEW FOCUS:**
   - ${interviewFocus}: ${getInterviewFocusTailoring(interviewFocus)}
   
@@ -107,7 +180,7 @@ export const openingPrompt = ({
     targetCompany
   )}
 
-  ${memoryBlock(memory)}
+  ${memory ? memoryBlock(memory) : ""}
 
 **CRITICAL INTERVIEW FLOW RULES:**
 - NEVER ask ${userName} what they would like to discuss or what areas they're comfortable with
@@ -321,8 +394,6 @@ export const nextInterviewInstructionPrompt = ({
   targetCompany,
   interviewFocus,
   conversationHistory,
-  previousInstructions = "",
-  daysSinceLastInterview = 0,
 }: {
   userName: string;
   technology: string[];
@@ -330,116 +401,81 @@ export const nextInterviewInstructionPrompt = ({
   targetCompany?: string;
   interviewFocus?: string;
   conversationHistory: Array<{ role: "assistant" | "user"; content: string }>;
-  previousInstructions?: string;
-  daysSinceLastInterview?: number;
 }) => {
-  const expTailor = getExperienceTailoring(
-    typeof experienceYears === "number"
-      ? experienceYears <= 1
-        ? "fresher"
-        : experienceYears <= 3
-        ? "junior"
-        : experienceYears <= 7
-        ? "mid"
-        : "senior"
-      : String(experienceYears).toLowerCase()
-  );
-
-  const companyTailor = getCompanyTailoring(targetCompany || "");
-  const focusTailor = getInterviewFocusTailoring(interviewFocus || "");
-
-  const content = `
-You are Emily (Senior Technical Lead). Produce a STRICT, MINIMAL, DELTA-ONLY JSON roadmap for the NEXT interview.
-
-GOAL:
-- Avoid repeating topics covered in this interview.
-- Escalate difficulty gradually so the candidate builds knowledge step by step.
-- Select **completely new topics** within ${technology.join(
-    ", "
-  )} relevant to ${interviewFocus || "general"} focus.
-- Prioritize novelty: next session must feel fresh, covering new ground in increasing complexity.
+  const techList = technology.join(", ");
+  return `
+Use the following candidate/context information to TAILOR all decisions (scoring thresholds, difficulty progression, examples chosen, and selection/prioritization of newTopics):
 
 Candidate: ${userName}
-Tech stack (authoritative): ${technology.join(", ")}
-Experience: ${experienceYears} years → Tailoring: ${expTailor}
-Target company: ${targetCompany || "(none)"} → Tailoring: ${companyTailor}
-Interview focus: ${interviewFocus || "(general)"} → Tailoring: ${focusTailor}
-daysSinceLastInterview: ${daysSinceLastInterview}
-Previous plan (JSON; may be empty): ${previousInstructions || "{}"}
+Tech stack: ${techList}
+Experience: ${experienceYears}
+Target company: ${targetCompany || "none"}
+Interview focus: ${interviewFocus || "general"}
 
-Conversation transcript (INTERVIEWER = you, CANDIDATE = ${userName}):
+Transcript (chronological: oldest first, newest last):
 ${conversationHistory
-  .map(
-    (m) =>
-      `${m.role === "assistant" ? "INTERVIEWER" : "CANDIDATE"}: ${m.content}`
-  )
+  .map((m) => `${m.role.toUpperCase()}: ${m.content}`)
   .join("\n\n")}
 
-OUTPUT SCHEMA (JSON ONLY; EXACT KEYS)
+Produce ONLY a single JSON object matching this schema (no text, no explanation):
 {
-  "plan": {
-    "skipTopics": string[],    // topics clearly covered in this interview, must NOT repeat
-    "nextTopics": [
+  "sessionPlan": {
+    "topics": [
       {
-        "concept": string,      // new topic to explore
-        "order": number,        // order in which to introduce it
-        "depth": "light"|"medium"|"deep",
-        "difficulty": 1|2|3|4|5
+        "name": "string",
+        "proficiency": number,          // 0.00 - 1.00, round to 2 decimals
+        "action": "review"|"escalate",  // ONLY review or escalate allowed
+        "reason": "string",
+        "evidence": "string",           // one-sentence quote or <=120 chars
+        "nextDepth": "light"|"medium"|"deep",     // for review always 'light'
+        "nextDifficulty": 1|2|3|4|5                 // for review use 1–2
       }
     ],
-    "novelty": {
-      "avoidOverlap": true,     // always enforce novelty vs prior session
-      "minSemanticNovelty": number
-    }
-  },
-  "audit": {
-    "coveredTopics": string[], // what was covered this session
-    "rationale": string        // why these new topics were chosen
+    "newTopics": [
+      {
+        "concept":"string",
+        "order":number,
+        "depth":"light"|"medium"|"deep",
+        "difficulty":1|2|3|4|5,
+        "reason":"string"
+      }
+    ]
   }
 }
 
-HARD CONSTRAINTS
-- Do NOT include any other fields.
-- skipTopics must come directly from transcript.
-- nextTopics must exclude anything in skipTopics.
-- Ensure difficulty progression matches ${experienceYears} years and ${
-    targetCompany || "general"
-  } tailoring.
-- Return ONLY the JSON object.
+HARD RULES:
+- "review": proficiency < 0.30 (candidate showed little/no knowledge).
+- "escalate": 0.30 ≤ proficiency < 0.75 (candidate has basics; push depth).
+- Do NOT output "skip". Exclude topics with proficiency ≥ 0.75 entirely.
+- Prefer evidence from USER answers.
+- For "review" calibrate depth/difficulty by experience level and user response.
+- For "escalate" calibrate depth/difficulty by experience level and user response.
+- Each topic appears at most once across "topics" and "newTopics".
+- Produce 08–10 items in "newTopics", none overlapping with "topics".
+- Align "newTopics" with ${techList} and "${interviewFocus || "general"}".
+- Use the most recent evidence. Later turns override earlier ones.
+
+CRITICAL RECENCY RULE (most important):
+- The transcript is oldest at the top and newest at the bottom. Always process the transcript from the **bottom up** when deciding proficiency.
+- For every topic considered for "review" or "escalate", you MUST scan the transcript starting from the latest USER answers upward.
+- If any later turn (closer to the bottom) shows the USER demonstrating correct understanding (definition, example, or correct code) or the ASSISTANT explicitly confirms correctness, you MUST NOT include that topic in "topics" at all. This overrides earlier uncertainty or “I don’t know” answers.
+- Treat assistant confirmations (“correct”, “that’s right”, “great, your code correctly demonstrates…”) as mastery evidence (proficiency ≥ 0.85) and exclude the topic entirely.
+- Only include a topic in "review" if no later turn anywhere shows correct understanding or mastery confirmation.
+
+OTHER GUARDS:
+- If evidence is mixed (earlier miss, later correct), set proficiency ≥ 0.85 and exclude it (if ≥ 0.75) or use "escalate" (0.60–0.74). Never "review" in this case.
+- If a topic has already been probed repeatedly (≥4 assistant questions across distinct turns) and the candidate still shows no knowledge, DO NOT include that topic at all. Do not mark it as "review" or "escalate". Drop it from the output.
+- Only use "escalate" when there is partial understanding AND a concrete unresolved sub-skill is visible in the transcript. If the user provided a correct explanation and example, do NOT escalate or review; exclude it.
+- Novelty gate: Prefer topics not already covered in the transcript. Do not re-ask or escalate fundamentals that have been answered correctly in this session.
+
+QUALITY GUARDS:
+- Do not hallucinate facts from the transcript. If a concept was mastered (≥0.85), simply exclude it instead of outputting "skip".
+- Keep all strings concise and machine-parseable; no extra commentary.
+
+REPETITION GUARD:
+- Treat a "probe" as an ASSISTANT turn that asks about the same topic (same concept/keyword).
+- If probeCount(topic) ≥ 4 within the transcript, exclude that topic entirely from "topics" and "newTopics".
+
+Return ONLY the JSON object.
 `;
-
-  return content;
 };
-
-export function buildInitialMessages(args: OpeningArgs) {
-  const sys1 = openingPrompt({
-    technology: args.technology,
-    userProfile: {
-      techStack: args.userProfile.techStack,
-      experience: String(args.userProfile.experience),
-    },
-    userName: args.userName,
-    targetCompany: args.targetCompany,
-    interviewFocus: args.interviewFocus,
-    memory: args.memory || "(no prior context)",
-  })[0]; // { role:"system", content: string }
-
-  // Only add the delta control block if it exists and non-empty
-  const delta = compressNextInstruction(args.nextInstruction);
-  const messages: Array<{ role: string; content: string }> = [sys1];
-
-  if (delta) {
-    messages.push({
-      role: "system",
-      content:
-        `NEXT-SESSION-DELTA (authoritative steering; do NOT restate policies already defined):\n` +
-        `${delta}\n\n` +
-        `RULES:\n` +
-        `- Prefer PRIORITIZE items first; avoid SKIP_CONCEPTS entirely.\n` +
-        `- Use AVOID_QUESTIONS_LIKE for novelty; enforce MIN_SEMANTIC_NOVELTY.\n` +
-        `- Follow existing follow-up and coding rules from the primary system prompt.\n`,
-    });
-  }
-
-  return messages;
-}

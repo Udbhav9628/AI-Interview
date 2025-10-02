@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/components/ui/toast";
 
-const maxQuestion = 2;
+const maxQuestion = 3;
 
 type StreamMessage =
     | { type: "status"; message: string }
@@ -298,6 +298,7 @@ ${code}
             targetCompany: userProfile.targetCompany || "",
             interviewFocus: userProfile.interviewFocus,
             memory: userProfile?.memory || "",
+            instruction: userProfile?.instruction
         }
 
         await startChatStream([...prompts, lastQuestion, newPrompt], false, false, userData)
@@ -431,17 +432,17 @@ ${code}
                 experienceYears: userProfile?.experienceLevel,
                 targetCompany: userProfile?.targetCompany,
                 interviewFocus: userProfile?.interviewFocus,
-                conversationHistory,                 // [{role:"assistant"|"user", content:string}]
-                daysSinceLastInterview: 0,           // or compute if you track timestamps
+                fullConversation: conversationHistory,
             };
-            // don't block UX
             fetch("/api/next-instruction", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(payload),
-                keepalive: true,                     // survives page unloads
+                keepalive: true,
             }).catch(() => { });
-        } catch { /* swallow */ }
+        } catch (err) {
+            console.log("error in nextInstruction")
+        }
     };
 
 
@@ -488,6 +489,7 @@ ${code}
             targetCompany: userProfile.targetCompany || "",
             interviewFocus: userProfile.interviewFocus,
             memory: userProfile?.memory || "",
+            instruction: userProfile?.instruction
         }
         await startChatStream(entireConversation, false, false, userData, true);
     }
@@ -580,7 +582,7 @@ ${code}
                         targetCompany: userProfileData.targetCompany || "",
                         interviewFocus: userProfileData.interviewFocus,
                         memory: userProfile?.memory || "",
-                        nextInstruction: data?.nextInterviewInstruction
+                        instruction: data?.nextInterviewInstruction
                     });
                     setUserProfile(userProfileData);
                 } else {
