@@ -1,11 +1,10 @@
-import { sanitizeNextPlanUsingContext } from "@/lib/next-instruction";
 import { nextInterviewInstructionPrompt } from "@/lib/prompts";
 import { initializeApp, cert, getApps } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 import OpenAI from "openai";
-import { Pinecone } from "@pinecone-database/pinecone";
 import GPT3Tokenizer from "gpt3-tokenizer";
+import chalk from "chalk";
 
 function parsePrivateKey(key: string) {
   return key.replace(/\\n/g, "\n");
@@ -21,41 +20,47 @@ if (!getApps().length) {
 }
 const db = getFirestore();
 
-// --- OpenAI init ---
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 const tokenizer = new GPT3Tokenizer({ type: "gpt3" });
 
-// --- Pinecone init ---
-const pc = new Pinecone({ apiKey: process.env.PINECONE_API_KEY! });
-const pineconeIndex = pc.index(process.env.PINECONE_INDEX!);
-
-// ---- helpers ----
 function countTokens(text: string): number {
   return tokenizer.encode(text).bpe.length;
 }
 
-/**
- * Ensures total tokens <= 8k by discarding earliest history items if needed.
- */
-function trimTo8kTokens(
-  history: Array<{ role: "assistant" | "user"; content: string }>
+function trimMessagesToTokenLimitKeepEnd(
+  messages: Array<{ role: "assistant" | "user"; content: string }>,
+  maxTokens: number
 ) {
-  let total = countTokens(
-    history.map((m) => `${m.role}: ${m.content}`).join("\n")
-  );
-  if (total <= 8000) return history;
-
-  // Trim oldest until under 8k
-  const trimmed: typeof history = [];
   let running = 0;
-  for (let i = history.length - 1; i >= 0; i--) {
-    const h = history[i];
-    const t = countTokens(`${h.role}: ${h.content}`);
-    if (running + t > 8000) break;
-    trimmed.unshift(h);
+  const kept: typeof messages = [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    const t = countTokens(`${m.role}: ${m.content}`);
+    if (running + t > maxTokens) break;
+    kept.unshift(m);
     running += t;
   }
-  return trimmed;
+  return kept;
+}
+
+function normalizeFullConversation(
+  input: any
+): Array<{ role: "assistant" | "user"; content: string }> {
+  if (!Array.isArray(input)) return [];
+  return input
+    .map((m) => ({
+      role:
+        m?.role === "assistant"
+          ? "assistant"
+          : m?.role === "user"
+          ? "user"
+          : undefined,
+      content: typeof m?.content === "string" ? m.content : "",
+    }))
+    .filter((m) => m.role && m.content) as Array<{
+    role: "assistant" | "user";
+    content: string;
+  }>;
 }
 
 export async function POST(req: Request) {
@@ -68,7 +73,7 @@ export async function POST(req: Request) {
       experienceYears,
       targetCompany,
       interviewFocus,
-      daysSinceLastInterview = 7,
+      fullConversation,
     } = body;
 
     if (!googleId) {
@@ -76,63 +81,76 @@ export async function POST(req: Request) {
     }
 
     const userRef = db.collection("users").doc(googleId);
-    const userSnap = await userRef.get();
-    const previousInstructions = userSnap.exists
-      ? userSnap.data()?.nextInterviewInstruction ?? ""
-      : "";
 
-    // --- Fetch last 10 sessions from Pinecone ---
-    // assuming each Q/A stored with metadata { userId, sessionId, timestamp, role, content }
-    const queryResults = await pineconeIndex.namespace(googleId).query({
-      topK: 200, // large enough, we'll filter down
-      vector: Array(1536).fill(0), // dummy zero vector for metadata search
-      includeMetadata: true,
-      filter: {}, // fetch all in namespace
+    const docsSnap = await db
+      .collection("user_qna")
+      .where("userId", "==", googleId)
+      .orderBy("createdAt", "desc")
+      .limit(200)
+      .get();
+
+    if (docsSnap.docs?.length === 0) {
+      return NextResponse.json(
+        { error: "no history in firebase" },
+        { status: 500 }
+      );
+    }
+
+    const docsChron = docsSnap.docs.slice(); //TODO, fetch in ascending order / performance
+    const conversationHistory = docsChron.flatMap((doc) => {
+      const data = doc.data() as Record<string, any>;
+      const items: Array<{ role: "assistant" | "user"; content: string }> = [];
+      if (data.question && typeof data.question === "string") {
+        items.push({ role: "assistant", content: data.question });
+      }
+      if (data.answer && typeof data.answer === "string") {
+        items.push({ role: "user", content: data.answer });
+      }
+      return items;
     });
 
-    // Sort by session timestamp and group into sessions
-    const items = queryResults.matches
-      .map((m: any) => m.metadata)
-      .sort(
-        (a: any, b: any) =>
-          new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-      );
+    console.log(
+      chalk.red("conversationHistory length  +++"),
+      conversationHistory.length
+    );
 
-    // Flatten into conversation history
-    const conversationHistory = items.map((i: any) => ({
-      role: i.role === "assistant" ? "assistant" : "user",
-      content: i.content,
-    }));
+    const trimmedHistory5k = trimMessagesToTokenLimitKeepEnd(
+      conversationHistory,
+      28000
+    );
 
-    // --- Enforce 8k token limit ---
-    const trimmedHistory = trimTo8kTokens(conversationHistory);
+    const fc = normalizeFullConversation(fullConversation);
+    const mergedTranscript = [...trimmedHistory5k, ...fc];
 
-    // --- Build system prompt ---
+    console.log(chalk.red("trimmedHistory  +++"), mergedTranscript);
+    console.log(
+      chalk.red("mergedTranscript length  +++"),
+      mergedTranscript.length
+    );
+
     const sys = nextInterviewInstructionPrompt({
       userName,
       technology,
       experienceYears,
       targetCompany,
       interviewFocus,
-      conversationHistory: trimmedHistory,
-      previousInstructions:
-        typeof previousInstructions === "string"
-          ? previousInstructions
-          : JSON.stringify(previousInstructions),
-      daysSinceLastInterview,
+      conversationHistory: trimmedHistory5k,
     });
 
-    // --- Call OpenAI ---
+    const messages: Array<{
+      role: "system" | "assistant" | "user";
+      content: string;
+    }> = [{ role: "system", content: sys }, ...mergedTranscript];
+
     const completion = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
-      messages: [{ role: "system", content: sys }],
-      temperature: 0.2,
+      model: "gpt-4o",
+      messages,
+      temperature: 0.0,
       max_tokens: 800,
       response_format: { type: "json_object" },
     });
 
     const raw = completion.choices[0]?.message?.content?.trim() || "{}";
-
     let json: any;
     try {
       json = JSON.parse(raw);
@@ -143,35 +161,28 @@ export async function POST(req: Request) {
       );
     }
 
-    // --- Sanitize ---
-    const cleaned = sanitizeNextPlanUsingContext(
-      json,
-      trimmedHistory,
-      technology || [],
-      experienceYears,
-      targetCompany,
-      daysSinceLastInterview
-    );
-
-    // --- Save ---
     await userRef.set(
       {
-        nextInterviewInstruction: cleaned,
+        nextInterviewInstruction: json,
         lastInstructionAt: new Date(),
-        instructionVersion: "v5",
+        instructionVersion: "v1",
       },
       { merge: true }
     );
 
-    return NextResponse.json(
-      { ok: true, instruction: cleaned },
-      { status: 200 }
-    );
-  } catch (e: any) {
-    console.error(e);
-    return NextResponse.json(
-      { error: "Failed to generate instruction" },
-      { status: 500 }
-    );
+    return NextResponse.json({ ok: true, instruction: json }, { status: 200 });
+  } catch (err: unknown) {
+    console.error(err);
+    if (err instanceof Error) {
+      return NextResponse.json(
+        {
+          error: err.message,
+          name: err.name,
+          stack: process.env.NODE_ENV === "development" ? err.stack : undefined,
+        },
+        { status: 500 }
+      );
+    }
+    return NextResponse.json({ error: String(err) }, { status: 500 });
   }
 }
