@@ -18,7 +18,7 @@ export async function POST(req: Request) {
 
   try {
     const order = await razor.orders.create({
-      amount: amount * 100 * 80,
+      amount: amount * 100,
       currency: "INR",
       receipt: "receipt_" + Date.now(),
       payment_capture: true,

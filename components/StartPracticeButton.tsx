@@ -16,7 +16,7 @@ export default function StartPracticeButton({ variant = "default" }: { variant?:
         try {
             const res = await fetch("/api/get-user-balance");
             const data = await res.json();
-            if (res.ok && data.balance >= 0.20) {
+            if (res.ok && data.balance >= 10) {
                 router.push("/voiceCall");
                 setLoading(false);
             } else {
