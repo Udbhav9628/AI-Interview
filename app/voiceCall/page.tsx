@@ -18,8 +18,9 @@ import {
     AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/components/ui/toast";
+import InterviewInstructionsModal from "@/components/InterviewInstructionsModal"
 
-const maxQuestion = 3;
+const maxQuestion = 10;
 
 type StreamMessage =
     | { type: "status"; message: string }
@@ -433,12 +434,12 @@ ${code}
                 targetCompany: userProfile?.targetCompany,
                 interviewFocus: userProfile?.interviewFocus,
                 fullConversation: conversationHistory,
+                previousInstruction: JSON.stringify(userProfile?.instruction) || null
             };
             fetch("/api/next-instruction", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(payload),
-                keepalive: true,
+                body: JSON.stringify(payload)
             }).catch(() => { });
         } catch (err) {
             console.log("error in nextInstruction")
@@ -454,7 +455,6 @@ ${code}
             entireConversation: JSON.stringify(entireConversation),
         });
 
-        // ✅ kick off instruction generation (non-blocking)
         storeNextInterviewInstruction(entireConversation);
 
         router.replace(`/feedback?${params.toString()}`);
@@ -551,17 +551,22 @@ ${code}
     }, [session, status, router])
 
     useEffect(() => {
-        if (!hasStarted.current) {
-            hasStarted.current = true;
-            (async () => {
-                if (!session?.user?.id) {
-                    router.push("/");
-                    showToast("Session expired after reload. Please restart.", "info");
-                    return
-                }
-                const res = await fetch(`/api/save-user?googleId=${session?.user?.id}`)
+        if (showInstructions) return;
+        if (hasStarted.current) return;
+
+        hasStarted.current = true;
+
+        (async () => {
+            if (!session?.user?.id) {
+                router.push("/");
+                showToast("Session expired after reload. Please restart.", "info");
+                return;
+            }
+
+            try {
+                const res = await fetch(`/api/save-user?googleId=${session?.user?.id}`);
                 const data = await res?.json();
-                // Use all dynamic fields from Firebase
+
                 const userProfileData = {
                     email: data.email,
                     experienceLevel: data.experienceLevel,
@@ -570,7 +575,9 @@ ${code}
                     technology: data.technology,
                     targetCompany: data.targetCompany,
                     interviewFocus: data.interviewFocus,
+                    instruction: data?.nextInterviewInstruction
                 };
+
                 if (data) {
                     startInterview({
                         technology: userProfileData.technology,
@@ -584,14 +591,19 @@ ${code}
                         memory: userProfile?.memory || "",
                         instruction: data?.nextInterviewInstruction
                     });
+
                     setUserProfile(userProfileData);
                 } else {
-                    showToast("Something went wrong, Redirecting to home page., Try again", "error")
-                    router.replace("/")
+                    showToast("Something went wrong, Redirecting to home page., Try again", "error");
+                    router.replace("/");
                 }
-            })();
-        }
-    }, [session]);
+            } catch (err) {
+                console.error("Error loading user profile before interview:", err);
+                showToast("Something went wrong, Redirecting to home page., Try again", "error");
+                router.replace("/");
+            }
+        })();
+    }, [session, router, showToast, startInterview, userProfile?.memory]);
 
     useEffect(() => {
         if (status === "loading") return
@@ -603,7 +615,6 @@ ${code}
     useEffect(() => {
         return () => {
             upsertDocuments();
-            // Abort chat fetch if in progress
             if (abortControllerRef.current) {
                 abortControllerRef.current.abort();
             }
@@ -619,13 +630,12 @@ ${code}
         }
     }, []);
 
-    // Handle page reload/close with warning
     useEffect(() => {
         const handleBeforeUnload = (e: BeforeUnloadEvent) => {
             if (callStatus === "connected") {
                 const message =
                     "⚠️ Warning: If you leave the interview now, you will:\n" +
-                    "• Lose your $0.20 credits\n" +
+                    "• Lose your ₹10 credits\n" +
                     "• Not receive any interview feedback\n" +
                     "• Have to start a new interview session\n\n" +
                     "Are you sure you want to leave?";
@@ -641,6 +651,8 @@ ${code}
             window.removeEventListener('beforeunload', handleBeforeUnload);
         };
     }, [callStatus, creditsDeducted]);
+
+    const [showInstructions, setShowInstructions] = useState(true);
 
     return (
         <>
@@ -705,7 +717,7 @@ ${code}
                         <AlertDialogTitle>⚠️ Leave Interview?</AlertDialogTitle>
                         <AlertDialogDescription>
                             If you leave the interview now, you will:<br />
-                            • Lose your $0.20 credits<br />
+                            • Lose your ₹10 credits<br />
                             • Not receive any interview feedback<br />
                             • Have to start a new interview session<br /><br />
                             Are you sure you want to leave?
@@ -726,6 +738,10 @@ ${code}
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+            <InterviewInstructionsModal
+                open={showInstructions}
+                onConsent={() => setShowInstructions(false)}
+            />
         </>
     )
 }

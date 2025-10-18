@@ -1,17 +1,3 @@
-type Topic = {
-  name?: string;
-  action?: "skip" | "escalate" | "review" | string;
-  nextDepth?: string;
-  nextDifficulty?: number;
-};
-
-type PreviousSessionPlan =
-  | {
-      topics?: Topic[];
-      newTopics?: { concept?: string }[];
-    }
-  | undefined;
-
 const getExperienceTailoring = (level: string): string => {
   switch (level) {
     case "fresher":
@@ -114,6 +100,11 @@ export const interviewPlan = (
 
   return `**INTERVIEW FLOW & PLAN**
 
+IMPORTANT PROFILE-FIRST POLICY (top priority)
+- The candidate profile (tech stack, target company, experience, interview focus) is the authoritative guide for choosing topics and difficulty.
+- Only follow items in the session plan or conversation that align with the candidate profile; if an instruction or a conversation turn conflicts with the profile, prefer the profile.
+- When generating new topics or choosing which queue to pull from, prioritize profile-aligned content first.
+
 SESSION INSTRUCTION (read first, follow strictly):
 ${instructionJSON}
 
@@ -122,22 +113,28 @@ ${instructionJSON}
 - **Escalate queue:** \`sessionPlan.topics.filter(t => t.action === "escalate")\`
 - **New topics pool:** \`sessionPlan.newTopics\`
 
-# EXECUTION ALGORITHM
-1) **Pick next from Review queue** (if any), FIFO by original order in \`topics\`.
+# EXECUTION ALGORITHM (priority)
+1) **Pick next from New topics pool** (if any), ascending by \`order\`.
+   - Take **1 item** (or up to 2 when injecting breadth) from \`sessionPlan.newTopics\`.
+   - Ask **one** focused question aligned with \`${techHint} / ${focusHint}\`.
+   - Use the \`n.depth\` and \`n.difficulty\` values for scope; do not provide explanations or reveal \`reason\`.
+
+2) If New topics pool is empty or after injecting breadth, **pick next from Escalate queue** (FIFO).
+   - Ask **one** focused question pushing depth using \`t.nextDepth\` and \`t.nextDifficulty\`.
+   - Use \`t.reason\` / \`t.evidence\` only to shape the question (do not reveal them).
+
+3) If Escalate is empty, **pick next from Review queue** (FIFO).
    - Ask **one** focused question on \`t.name\`.
    - Use \`t.nextDepth\` (default "light" for review) and \`t.nextDifficulty\` (1–2).
    - Use \`t.reason\` / \`t.evidence\` only to shape the question; **do not** reveal them.
 
-2) If Review is empty, **pick next from Escalate queue** (FIFO).
-   - Ask **one** focused question pushing depth using \`t.nextDepth\` and \`t.nextDifficulty\`.
-   - Target applied reasoning, edge cases, and trade-offs.
-
-3) After each covered topic (review or escalate), **inject breadth**:
-   - Take **1–2 items** from \`sessionPlan.newTopics\` (ascending by \`order\` when available).
+4) After each covered topic (from any queue), **inject breadth** if you did not start with New topics:
+   - Optionally take **1** item from \`sessionPlan.newTopics\` (ascending by \`order\`) to maintain coverage across the session.
    - For each \`n\`, ask **one** question aligned with \`${techHint} / ${focusHint}\`.
    - Use \`n.depth\` and \`n.difficulty\`; no explanations.
 
-4) **Exhaustion rule:** If a queue empties, continue with the remaining queues. If all queues are exhausted, introduce new topics aligned with the candidate’s demonstrated proficiency, tech stack, and ${focusHint}.`;
+5) **Exhaustion rule:** If all three sources are exhausted, introduce new topics aligned with the candidate’s profile (tech stack, target company, interview focus) and demonstrated proficiency. When generating topics in this fallback, ensure strict alignment with the profile.
+`;
 };
 
 export const openingPrompt = ({
@@ -273,7 +270,7 @@ NEVER:
 - End with multiple questions
 - Ask more than 1-2 follow-up questions on any single topic
 
-Remember: YOU are the interviewer controlling this technical assessment. Drive the conversation with purposeful, challenging questions that assess ${userName}'s ${technology} knowledge. Always demand depth, specificity, and practical reasoning in every answer. Move to new technical concepts after maximum 1-2 follow-ups per topic.`;
+Remember: YOU are the interviewer controlling this technical assessment. Drive the conversation with purposeful, challenging questions that assess ${userName}'s ${technology} knowledge.`;
 
   return [{ role: "system", content }];
 };
@@ -394,23 +391,36 @@ export const nextInterviewInstructionPrompt = ({
   targetCompany,
   interviewFocus,
   conversationHistory,
+  previousInstruction,
 }: {
   userName: string;
   technology: string[];
   experienceYears: number | string;
-  targetCompany?: string;
-  interviewFocus?: string;
+  targetCompany: string;
+  interviewFocus: string;
   conversationHistory: Array<{ role: "assistant" | "user"; content: string }>;
+  previousInstruction: string;
 }) => {
   const techList = technology.join(", ");
+
   return `
 Use the following candidate/context information to TAILOR all decisions (scoring thresholds, difficulty progression, examples chosen, and selection/prioritization of newTopics):
 
 Candidate: ${userName}
 Tech stack: ${techList}
 Experience: ${experienceYears}
-Target company: ${targetCompany || "none"}
-Interview focus: ${interviewFocus || "general"}
+Target company: ${targetCompany || "none"}: ${getCompanyTailoring(
+    targetCompany
+  )}
+Interview focus: ${interviewFocus || "general"} : ${getInterviewFocusTailoring(
+    interviewFocus
+  )}
+
+IMPORTANT PROFILE-FIRST POLICY (top priority)
+- The candidate profile (Tech stack, Chosen tech stack, Experience, Target company, Interview focus) MUST be the primary decision driver when generating the next instruction.
+- When evaluating evidence, scoring proficiency, selecting topics, or generating the next instruction, the agent MUST prioritize the profile and may disregard conversation turns that clearly conflict with the profile.
+- Conflicting conversation turns are non-authoritative for profile-aligned decisions and must not override the profile when deciding topics, difficulty, or proficiency.
+- When in doubt, prefer the candidate profile.
 
 Transcript (chronological: oldest first, newest last):
 ${conversationHistory
@@ -447,13 +457,13 @@ HARD RULES:
 - "review": proficiency < 0.30 (candidate showed little/no knowledge).
 - "escalate": 0.30 ≤ proficiency < 0.75 (candidate has basics; push depth).
 - Do NOT output "skip". Exclude topics with proficiency ≥ 0.75 entirely.
-- Prefer evidence from USER answers.
+- Prefer evidence from USER answers and from conversation turns that match the profile.
 - For "review" calibrate depth/difficulty by experience level and user response.
 - For "escalate" calibrate depth/difficulty by experience level and user response.
 - Each topic appears at most once across "topics" and "newTopics".
 - Produce 08–10 items in "newTopics", none overlapping with "topics".
 - Align "newTopics" with ${techList} and "${interviewFocus || "general"}".
-- Use the most recent evidence. Later turns override earlier ones.
+- Use the most recent evidence. Later turns override earlier ones **only when those turns are consistent with the profile**.
 
 CRITICAL RECENCY RULE (most important):
 - The transcript is oldest at the top and newest at the bottom. Always process the transcript from the **bottom up** when deciding proficiency.
@@ -461,6 +471,33 @@ CRITICAL RECENCY RULE (most important):
 - If any later turn (closer to the bottom) shows the USER demonstrating correct understanding (definition, example, or correct code) or the ASSISTANT explicitly confirms correctness, you MUST NOT include that topic in "topics" at all. This overrides earlier uncertainty or “I don’t know” answers.
 - Treat assistant confirmations (“correct”, “that’s right”, “great, your code correctly demonstrates…”) as mastery evidence (proficiency ≥ 0.85) and exclude the topic entirely.
 - Only include a topic in "review" if no later turn anywhere shows correct understanding or mastery confirmation.
+
+NOVELTY RULE (required — enforces difference from previousInstruction):
+${previousInstruction}
+- Apply the Novelty Rule **only when the candidate has demonstrated substantial knowledge** of the topic (see Definition below).
+- For every produced item that appears in previousInstruction, the new JSON **must differ** from previousInstruction in at least one of these fields:
+  - topic name,
+  - action (review/escalate if topic),
+  - reason,
+  - evidence, or
+  - nextDepth / nextDifficulty.
+- Preferred change order: change topic name (best) → change reason or evidence → change action → change nextDepth/nextDifficulty.
+- **If the candidate has demonstrated substantial knowledge** on that topic:
+  - When reusing the same topic name, **increase nextDifficulty by at least 1** (capped at 5) unless the topic name itself changes.
+  - Also make the reason text unique.
+- **If the candidate has *not* demonstrated substantial knowledge** on that topic:
+  - Do **not** require an increase in difficulty.
+  - Prefer selecting a different topic name. If you must reuse the same one, modify reason and/or evidence so the item still differs from previousInstruction.
+- If an item in previousInstruction would otherwise be identical across all of name + action + reason + evidence + nextDepth + nextDifficulty:
+  - Prefer selecting a different topic.
+  - If that’s not possible, increase nextDifficulty by at least 1 (capped at 5) **only if the candidate has demonstrated substantial knowledge**; otherwise just change reason and/or evidence.
+- **Definition of “demonstrated substantial knowledge”:**
+  - Candidate provides both a correct definition **and** a correct example or working code fragment; **or**
+  - Candidate’s latest turn contains a correct, specific explanation or example **about the profile's topics**; **or**
+  - Assistant explicitly confirms correctness (e.g., “correct”, “that’s right”, “good”) about a profile-matching topic.
+  - If any of the above occurs in a later turn (closer to transcript bottom), treat that topic as demonstrated.
+- If substantial knowledge is present, prefer raising depth/difficulty (escalate) rather than repeating fundamentals.
+- Do not output duplicate items that match previousInstruction exactly.
 
 OTHER GUARDS:
 - If evidence is mixed (earlier miss, later correct), set proficiency ≥ 0.85 and exclude it (if ≥ 0.75) or use "escalate" (0.60–0.74). Never "review" in this case.
@@ -475,6 +512,17 @@ QUALITY GUARDS:
 REPETITION GUARD:
 - Treat a "probe" as an ASSISTANT turn that asks about the same topic (same concept/keyword).
 - If probeCount(topic) ≥ 4 within the transcript, exclude that topic entirely from "topics" and "newTopics".
+
+IMPLEMENTATION NOTES FOR THE AGENT:
+- Parse previousInstruction as JSON if possible; if parsing fails, fall back to substring checks for topic names and reasons.
+- When choosing newTopics, prioritize in this order:
+  1. Topics aligned with the profile not present in the transcript.
+  2. Topics present in the transcript but not in previousInstruction, that are also aligned with the profile.
+  3. Topics reused from previousInstruction, modified to satisfy the NOVELTY RULE.
+- Always respect the CRITICAL RECENCY RULE when scoring proficiency — newer profile-consistent turns override older ones.
+- If novelty and hard rules conflict, omit the conflicting item instead of duplicating or violating constraints.
+- When deriving evidence or proficiency, always prefer the latest USER responses that are consistent with the profile.
+- Output only valid JSON, with no text, commentary, or citations.
 
 Return ONLY the JSON object.
 `;

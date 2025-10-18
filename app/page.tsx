@@ -17,6 +17,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "./api/auth/[...nextauth]/route";
 import ProfileDialog from "@/components/profile-dialog";
 import StartPracticeButton from "@/components/StartPracticeButton";
+import AddAmountTrigger from "@/components/AddAmountTrigger";
 
 export default async function Home() {
   const session = await getServerSession(authOptions);
@@ -60,9 +61,7 @@ export default async function Home() {
                     Master Tech Interviews with Emily AI
                   </h1>
                   <p className="max-w-[600px] text-muted-foreground md:text-xl">
-                    Practice technical interviews with our AI that asks
-                    theoretical questions, challenges you with coding problems,
-                    and provides detailed feedback.
+                    Practice technical interviews with our AI that tests theory, challenges coding, and gives feedback to sharpen your tech skills.
                   </p>
                 </div>
                 <div className="flex flex-col gap-2 min-[400px]:flex-row">
@@ -101,7 +100,7 @@ export default async function Home() {
                       ))}
                   </div>
                   <span className="text-muted-foreground">
-                    Trusted by 10,000+ developers
+                    Level up your skills with AI
                   </span>
                 </div>
               </div>
@@ -345,54 +344,45 @@ export default async function Home() {
                   Pricing
                 </div>
                 <h2 className="text-3xl font-bold tracking-tighter sm:text-4xl md:text-5xl">
-                  Simple, Transparent Pricing
+                  Simple, Pay-As-You-Go Pricing
                 </h2>
                 <p className="max-w-[900px] text-muted-foreground md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
-                  Choose the plan that fits your interview preparation needs.
+                  Add funds to your wallet and practice at your own pace. Each interview costs just ₹10. Your balance never expires!
                 </p>
               </div>
             </div>
             <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6 md:grid-cols-3 mt-12">
               <PricingCard
                 cardKey={1}
-                title="5 Session"
-                price="Free"
-                description="5 interview sessions per month. All features included, just a session limit."
-                features={[
-                  "5 interview sessions/month",
-                  "All question types & feedback",
-                  "Full access to platform features",
-                ]}
-                buttonText="Get Started"
+                title="Starter Pack"
+                price="&#8377;100"
+                description="Perfect for getting started"
+                buttonText="Add &#8377;100 to Wallet"
                 buttonVariant="outline"
               />
               <PricingCard
                 cardKey={2}
-                title="5 Sessions"
-                price="$1"
-                description="Get 5 interview sessions. All features included."
-                features={[
-                  "5 interview sessions",
-                  "All question types & feedback",
-                  "Full access to platform features",
-                ]}
-                buttonText="Buy 5 Sessions"
+                title="Popular Pack"
+                price="&#8377;250"
+                description="Most popular choice"
+                buttonText="Add &#8377;250 to Wallet"
                 buttonVariant="default"
                 highlighted={true}
               />
               <PricingCard
                 cardKey={3}
-                title="30 Sessions"
-                price="$5"
-                description="Get 30 interview sessions. All features included."
-                features={[
-                  "30 interview sessions",
-                  "All question types & feedback",
-                  "Full access to platform features",
-                ]}
-                buttonText="Buy 30 Sessions"
+                title="Power Pack"
+                price="&#8377;500"
+                description="Pro prep plan"
+                buttonText="Add &#8377;500 to Wallet"
                 buttonVariant="outline"
               />
+            </div>
+            <div className="mt-8 text-center">
+              <p className="text-muted-foreground text-sm">
+                Need a custom amount?{" "}
+                <AddAmountTrigger />
+              </p>
             </div>
           </div>
         </section>

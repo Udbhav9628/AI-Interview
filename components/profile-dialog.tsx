@@ -135,11 +135,11 @@ export default function ProfileDialog({ session }: { session: any }) {
                         {loading ? (
                             <div className="h-6 w-16 bg-muted rounded animate-pulse"></div>
                         ) : (
-                            `$${credits.toFixed(2)}`
+                            `₹${credits.toFixed(2)}`
                         )}
                     </div>
                     <div className="text-xs text-muted-foreground">
-                        Balance • 1 session = <span className="text-primary font-medium">$0.20</span>
+                        Balance • 1 session = <span className="text-primary font-medium">₹10</span>
                     </div>
                     {credits <= 0.01 && !loading && (
                         <div className="mt-3 w-full text-center">

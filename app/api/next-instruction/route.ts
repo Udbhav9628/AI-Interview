@@ -74,6 +74,7 @@ export async function POST(req: Request) {
       targetCompany,
       interviewFocus,
       fullConversation,
+      previousInstruction,
     } = body;
 
     if (!googleId) {
@@ -96,7 +97,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const docsChron = docsSnap.docs.slice(); //TODO, fetch in ascending order / performance
+    const docsChron = docsSnap.docs.slice();
+
     const conversationHistory = docsChron.flatMap((doc) => {
       const data = doc.data() as Record<string, any>;
       const items: Array<{ role: "assistant" | "user"; content: string }> = [];
@@ -135,7 +137,10 @@ export async function POST(req: Request) {
       targetCompany,
       interviewFocus,
       conversationHistory: trimmedHistory5k,
+      previousInstruction,
     });
+
+    console.log(chalk.red("NextInstruction Prompt =====", sys));
 
     const messages: Array<{
       role: "system" | "assistant" | "user";
