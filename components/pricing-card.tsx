@@ -81,24 +81,24 @@ export default function PricingCard({
     }
   };
 
-  const PushToPractice = async () => {
-    setLoader(true);
-    try {
-      const res = await fetch("/api/get-user-balance");
-      const data = await res.json();
-      if (res.ok && data.balance >= 0.20) {
-        router.push("/voiceCall");
-        setLoader(false);
-      } else {
-        showToast("Low balance! Please add credits to continue.", "info");
-        router.push("/#pricing");
-        setLoader(false);
-      }
-    } catch (e) {
-      showToast("Failed to check balance. Please try again.", "error");
-      setLoader(false);
-    }
-  };
+  // const PushToPractice = async () => {
+  //   setLoader(true);
+  //   try {
+  //     const res = await fetch("/api/get-user-balance");
+  //     const data = await res.json();
+  //     if (res.ok && data.balance >= 0.20) {
+  //       router.push("/voiceCall");
+  //       setLoader(false);
+  //     } else {
+  //       showToast("Low balance! Please add credits to continue.", "info");
+  //       router.push("/#pricing");
+  //       setLoader(false);
+  //     }
+  //   } catch (e) {
+  //     showToast("Failed to check balance. Please try again.", "error");
+  //     setLoader(false);
+  //   }
+  // };
 
   const onClick = (index: number) => {
     console.log("index", index)

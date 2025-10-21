@@ -12,7 +12,7 @@ interface InterviewInstructionsModalProps {
 
 export default function InterviewInstructionsModal({ open, onConsent }: InterviewInstructionsModalProps) {
     const router = useRouter()
-    const handleExit = () => router.back()
+    const handleExit = () => router.replace("/")
 
     return (
         <Dialog open={open}>

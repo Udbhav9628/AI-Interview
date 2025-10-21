@@ -20,7 +20,7 @@ export default function GetStarted() {
                         router.replace("/");
                         showToast("You're all set! Start Practicing.", "success");
                     } else {
-                        router.replace("/preferences");
+                        router.push("/preferences");
                         showToast("Ready to begin your journey! Complete onboarding to tailor your interviews.", "success");
                     }
                 })

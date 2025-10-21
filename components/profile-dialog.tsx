@@ -51,25 +51,24 @@ export default function ProfileDialog({ session }: { session: any }) {
                 showToast("Could not fetch user preferences.", "error");
             }
         } catch (error) {
-            showToast("Something went wrong! Try again.", "error");
+            showToast("Could not fetch user preferences! Try again.", "error");
         } finally {
             setPreferencesLoading(false);
         }
     };
 
     const handleLogout = async () => {
-        // setLogoutLoading(true);
-        // setOpen(false); // Hide dialog immediately
+        setLogoutLoading(true);
+        setOpen(false);
 
-        // try {
-        //     await signOut({ redirect: false });
-        //     showToast("Logged out successfully", "success");
-        //     router.push("/");
-        // } catch (error) {
-        //     showToast("Error logging out", "error");
-        //     setLogoutLoading(false); // Reset loading state on error
-        // }
-        router.push("/feedback")
+        try {
+            await signOut({ redirect: false });
+            showToast("Logged out successfully", "success");
+            router.replace("/");
+        } catch (error) {
+            showToast("Error logging out", "error");
+            setLogoutLoading(false);
+        }
     };
 
     const fetchBalance = async () => {

@@ -97,7 +97,7 @@ export default function OnboardingFlow() {
                     setIsSaving(false);
                     return
                 }
-                router.push("/");
+                router.replace("/");
                 showToast("You're all set! Start Practicing.", "success");
             } catch (_) {
                 showToast("Something went wrong! Try again.", "error")

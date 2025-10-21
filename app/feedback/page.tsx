@@ -4,8 +4,20 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { ThumbsUp, ThumbsDown, BookOpen, ClipboardList, Star, Calendar, ChevronDown } from "lucide-react"
 import FeedbackLoader from "@/components/FeedbackLoader"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation";
+import {
+    AlertDialog,
+    AlertDialogContent,
+    AlertDialogHeader,
+    AlertDialogFooter,
+    AlertDialogTitle,
+    AlertDialogDescription,
+    AlertDialogAction,
+    AlertDialogCancel,
+} from "@/components/ui/alert-dialog";
+import { useInterviewStore } from "@/stores/interviewStore"
+import { fetchWithTimeout, runWithSingleRetry } from "@/lib/fetchWithSingleRetry"
 
 export interface FeedbackData {
     overallSummary: {
@@ -25,12 +37,10 @@ export interface FeedbackData {
     recommendations: string[];
 }
 
-// Function to safely parse and validate the AI response
 export const parseFeedbackResponse = (
     response: string
 ): FeedbackData | null => {
     try {
-        // Clean the response - remove any potential markdown code blocks
         const cleanedResponse = response
             .replace(/```json\s*\n?/g, "")
             .replace(/```\s*\n?/g, "")
@@ -38,7 +48,6 @@ export const parseFeedbackResponse = (
 
         const parsed = JSON.parse(cleanedResponse);
 
-        // Validate structure
         if (
             !parsed.overallSummary ||
             !parsed.questionFeedback ||
@@ -49,7 +58,6 @@ export const parseFeedbackResponse = (
             throw new Error("Invalid structure");
         }
 
-        // Validate each question feedback
         for (const feedback of parsed.questionFeedback) {
             if (
                 !feedback.id ||
@@ -106,96 +114,77 @@ interface UserData {
     interviewFocus: string;
     memory: string;
     interviewDate: string;
-    avatarUrl?: string;
+    image?: string;
 }
 
 export default function InterviewFeedbackPage() {
     const router = useRouter();
+
+    const [retrying, setRetrying] = useState(false);
+    const [showRetryDialog, setShowRetryDialog] = useState(false);
+    const abortControllerRef = useRef<AbortController | null>(null);
+
     const [loading, setLoading] = useState(true);
     const [userData, setUserData] = useState<UserData | null>(null)
     const [feedbackData, setFeedbackData] = useState<FeedbackData | null>(null);
 
-    useEffect(() => {
-        // Create a buffer entry so back triggers popstate while still on this page
-        history.pushState(null, "", location.href);
-
-        const onPop = (e: PopStateEvent) => {
-            e.preventDefault();
-            // Use replace so the user can't back into feedback again
-            window.location.replace("/"); // or router.replace("/")
-        };
-
-        window.addEventListener("popstate", onPop);
-        return () => window.removeEventListener("popstate", onPop);
-    }, []);
-
     const fetchFeedback = async () => {
-        const params = new URLSearchParams(window.location.search);
+        setLoading(true);
+        setShowRetryDialog(false);
 
-        const userProfileParam = params.get("userProfile");
-        const conversationParam = params.get("entireConversation");
+        const execOnce = async () => {
+            const { userProfile, entireConversation } = useInterviewStore.getState();
 
-        let userProfile: any = null;
-        let parsedConversation: { role: "assistant" | "user"; content: string }[] = [];
-
-        try {
-            if (userProfileParam) {
-                userProfile = JSON.parse(userProfileParam);
+            if (!userProfile || entireConversation.length === 0) {
+                console.error("Missing data in store — navigate back to interview");
+                router.replace("/");
+                return;
             }
-        } catch (err) {
-            console.error("Invalid userProfile param:", err);
-        }
 
-        try {
-            if (conversationParam) {
-                parsedConversation = JSON.parse(conversationParam);
-            }
-        } catch (err) {
-            console.error("Invalid entireConversation JSON:", err);
-        }
-
-        const date = new Date();
-        const interviewDate = date.toLocaleDateString("en-US", {
-            year: "numeric",
-            month: "long",
-            day: "numeric",
-        });
-
-        const userData = {
-            technology: userProfile?.technology || [],
-            userProfile: {
-                techStack: userProfile?.technology?.join(", ") || "",
-                experience: userProfile?.experienceLevel || "",
-            },
-            userName: userProfile?.name || "",
-            targetCompany: userProfile?.targetCompany || "",
-            interviewFocus: userProfile?.interviewFocus || "",
-            memory: userProfile?.memory || "",
-        };
-
-        setUserData({ ...userData, interviewDate } as UserData)
-
-        try {
-            const res = await fetch("/api/chat", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    prompt: parsedConversation,
-                    feedback: true,
-                    startingInterview: false,
-                    userData,
-                }),
+            const interviewDate = new Date().toLocaleDateString("en-US", {
+                year: "numeric",
+                month: "long",
+                day: "numeric",
             });
 
-            if (!res.ok) {
-                throw new Error(`HTTP error! status: ${res.status}`);
-            }
+            const computedUserData = {
+                technology: userProfile?.technology || [],
+                userProfile: {
+                    techStack: userProfile?.technology?.join(", ") || "",
+                    experience: userProfile?.experienceLevel || "",
+                },
+                userName: userProfile?.name || "",
+                targetCompany: userProfile?.targetCompany || "",
+                interviewFocus: userProfile?.interviewFocus || "",
+                memory: userProfile?.memory || "",
+                image: userProfile?.image || null,
+            };
 
-            // Handle SSE response
+            setUserData({ ...computedUserData, interviewDate });
+
+            abortControllerRef.current?.abort();
+            abortControllerRef.current = new AbortController();
+
+            const res = await fetchWithTimeout(
+                "/api/chat",
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    signal: abortControllerRef.current.signal,
+                    body: JSON.stringify({
+                        prompt: entireConversation,
+                        feedback: true,
+                        startingInterview: false,
+                        userData: computedUserData,
+                    }),
+                },
+                15000
+            );
+
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
             const reader = res.body?.getReader();
-            if (!reader) {
-                throw new Error("No response body reader available");
-            }
+            if (!reader) throw new Error("No response body reader available");
 
             const decoder = new TextDecoder();
             let feedbackText = "";
@@ -205,42 +194,64 @@ export default function InterviewFeedbackPage() {
                 if (done) break;
 
                 const chunk = decoder.decode(value, { stream: true });
-                const lines = chunk.split('\n');
+                const lines = chunk.split("\n");
 
                 for (const line of lines) {
-                    if (line.startsWith('data: ')) {
-                        try {
-                            const data = JSON.parse(line.slice(6)); // Remove "data: " prefix
-
-                            if (data.type === 'text_chunk' && data.content) {
-                                feedbackText += data.content;
-                            } else if (data.type === 'complete') {
-                                // Processing complete, now parse the accumulated feedback
-                                const parsed = parseFeedbackResponse(feedbackText);
-                                if (parsed) {
-                                    setFeedbackData(parsed);
-                                } else {
-                                    console.error("Feedback response invalid");
-                                }
-                                return; // Exit the function
+                    if (!line.startsWith("data: ")) continue;
+                    try {
+                        const data = JSON.parse(line.slice(6));
+                        if (data.type === "text_chunk" && data.content) {
+                            feedbackText += data.content;
+                        } else if (data.type === "complete") {
+                            const parsed = parseFeedbackResponse(feedbackText);
+                            if (parsed) {
+                                setFeedbackData(parsed);
+                            } else {
+                                throw new Error("Feedback response invalid");
                             }
-                        } catch (parseError) {
-                            console.warn("Failed to parse SSE line:", line, parseError);
+                            return;
                         }
+                    } catch (parseErr) {
+                        console.warn("Failed to parse SSE line:", line, parseErr);
                     }
                 }
             }
 
+            throw new Error("SSE ended without completion");
+        };
+
+        try {
+            await runWithSingleRetry(execOnce);
         } catch (err) {
-            console.error("Error fetching feedback:", err);
+            console.error("Feedback fetch failed after one retry:", err);
+            setShowRetryDialog(true);
         } finally {
             setLoading(false);
         }
     };
 
+
+    useEffect(() => {
+        history.pushState(null, "", location.href);
+
+        const onPop = (e: PopStateEvent) => {
+            e.preventDefault();
+            router.replace("/")
+        };
+
+        window.addEventListener("popstate", onPop);
+        return () => window.removeEventListener("popstate", onPop);
+    }, []);
+
     useEffect(() => {
         fetchFeedback();
     }, [])
+
+    useEffect(() => {
+        return () => {
+            abortControllerRef.current?.abort();
+        };
+    }, []);
 
     if (loading) {
         return (
@@ -258,10 +269,9 @@ export default function InterviewFeedbackPage() {
                         <div className="relative flex flex-col items-center gap-6 sm:flex-row">
                             <div className="relative">
                                 <Avatar className="h-24 w-24 border-4 border-white/20 shadow-lg ring-4 ring-white/10">
-                                    <AvatarImage src={userData?.avatarUrl || "/placeholder.svg"} alt={userData?.userName || "User"} />
-                                    <AvatarFallback className="bg-white/20 text-xl font-bold backdrop-blur text-white">
+                                    {userData?.image ? <AvatarImage src={userData.image || "/placeholder.svg"} alt={userData?.userName || "User"} /> : <AvatarFallback className="bg-white/20 text-xl font-bold backdrop-blur text-white">
                                         {userData?.userName?.split(' ').map((n: string) => n[0]).join('') || 'U'}
-                                    </AvatarFallback>
+                                    </AvatarFallback>}
                                 </Avatar>
                                 <div className="absolute -bottom-1 -right-1 rounded-full bg-emerald-500 p-2 shadow-lg">
                                     <ThumbsUp className="h-4 w-4 text-white" />
@@ -414,7 +424,9 @@ export default function InterviewFeedbackPage() {
                                     Continue building momentum with another practice round
                                 </p>
                                 <div className="pt-4">
-                                    <button className="group relative overflow-hidden rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 px-8 py-4 text-lg font-semibold text-white shadow-xl transition-all duration-300 hover:shadow-2xl hover:scale-105 active:scale-95">
+                                    <button onClick={() => {
+                                        router.push("/voiceCall")
+                                    }} className="group relative overflow-hidden rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 px-8 py-4 text-lg font-semibold text-white shadow-xl transition-all duration-300 hover:shadow-2xl hover:scale-105 active:scale-95">
                                         <span className="relative z-10 flex items-center">
                                             Start Next Interview
                                             <ChevronDown className="ml-2 h-5 w-5 rotate-[-90deg] transition-transform duration-200 group-hover:translate-x-1" />
@@ -429,11 +441,41 @@ export default function InterviewFeedbackPage() {
                         </div>
                     </div>
                 </div>
+                <AlertDialog open={showRetryDialog} onOpenChange={setShowRetryDialog}>
+                    <AlertDialogContent>
+                        <AlertDialogHeader>
+                            <AlertDialogTitle>Connection Failed</AlertDialogTitle>
+                            <AlertDialogDescription>
+                                We couldn’t load your feedback after retrying. What would you like to do?
+                            </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                            <AlertDialogAction
+                                disabled={retrying}
+                                onClick={async () => {
+                                    setRetrying(true);
+                                    setShowRetryDialog(false);
+                                    await fetchFeedback();
+                                    setRetrying(false);
+                                }}
+                            >
+                                Retry
+                            </AlertDialogAction>
+                            <AlertDialogCancel
+                                onClick={() => {
+                                    setShowRetryDialog(false);
+                                    router.replace("/");
+                                }}
+                            >
+                                Go Home
+                            </AlertDialogCancel>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
             </div>
         )
     }
 
-    // If no feedback data and not loading, show error state
     return (
         <div className="min-h-screen py-8 px-4 sm:px-6 lg:px-8 flex items-center justify-center" style={{ backgroundColor: 'hsl(var(--background))' }}>
             <div className="text-center space-y-4">
