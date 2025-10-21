@@ -6,6 +6,8 @@ import OpenAI from "openai";
 import GPT3Tokenizer from "gpt3-tokenizer";
 import chalk from "chalk";
 
+const MODEL = process.env.OPENAI_MODEL_NEXT_INSTRUCTION || "gpt-4o";
+
 function parsePrivateKey(key: string) {
   return key.replace(/\\n/g, "\n");
 }
@@ -118,7 +120,7 @@ export async function POST(req: Request) {
 
     const trimmedHistory5k = trimMessagesToTokenLimitKeepEnd(
       conversationHistory,
-      28000
+      19000
     );
 
     const fc = normalizeFullConversation(fullConversation);
@@ -148,12 +150,12 @@ export async function POST(req: Request) {
     }> = [{ role: "system", content: sys }, ...mergedTranscript];
 
     const completion = await openai.chat.completions.create({
-      model: "gpt-4o",
+      model: MODEL,
       messages,
-      temperature: 0.0,
-      max_tokens: 800,
-      response_format: { type: "json_object" },
+      max_completion_tokens: 800,
     });
+
+    console.log("IN here yoooo ===", completion);
 
     const raw = completion.choices[0]?.message?.content?.trim() || "{}";
     let json: any;

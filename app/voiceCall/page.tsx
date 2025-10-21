@@ -19,8 +19,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/components/ui/toast";
 import InterviewInstructionsModal from "@/components/InterviewInstructionsModal"
+import { fetchWithTimeout, runWithSingleRetry } from "@/lib/fetchWithSingleRetry"
+import { useInterviewStore } from "@/stores/interviewStore"
 
-const maxQuestion = 10;
+const maxQuestion = 2;
 
 type StreamMessage =
     | { type: "status"; message: string }
@@ -40,11 +42,20 @@ export default function Home() {
     const hasStarted = useRef(false)
     const isPlayingRef = useRef(false);
     const audioQueueRef = useRef<string[]>([]);
-    const hasShownTranscription = useRef(false)
+    const hasShownTranscription = useRef(false);
     const scrollAreaRef = useRef<HTMLDivElement>(null)
     const abortControllerRef = useRef<AbortController>(null);
+    const streamMsgIdRef = useRef<string | null>(null);
+
+    const lastRequestRef = useRef<{
+        prompt: any; feedback: boolean; startingInterview: boolean;
+        userData: any; isLastInteraction: boolean;
+    } | null>(null);
 
     const { data: session, status } = useSession()
+
+    const [retrying, setRetrying] = useState(false);
+    const [showRetryDialog, setShowRetryDialog] = useState(false);
 
     const [messages, setMessages] = useState<
         Array<{
@@ -57,6 +68,7 @@ export default function Home() {
     const [isMuted, setIsMuted] = useState(false)
     const [elapsedTime, setElapsedTime] = useState(0)
     const [prompts, setPrompts] = useState<any[]>([]);
+    const [showInstructions, setShowInstructions] = useState(true);
     const [codeAttached, setCodeAttached] = useState<string | false>(false);
 
     const [userProfile, setUserProfile] = useState<any>(null)
@@ -90,6 +102,7 @@ export default function Home() {
 
             // ✅ Redirect here when all audio has finished
             if (isFinalInteractionRef.current) {
+                console.log("In here Redirect ==", prompts)
                 redirectToFeedbackPage(prompts);
             }
             return;
@@ -113,19 +126,19 @@ export default function Home() {
     const handleEndCall = async () => {
         if (callStatus === "connected" && recordingStatus === "ended") {
             setCallStatus("ended");
-            router.push("/");
+            router.replace("/");
             return;
         }
         if (callStatus === "connected") {
             setShowEndCallConfirm(true);
             setPendingEndCall(() => () => {
                 setCallStatus("ended");
-                router.push("/");
+                router.replace("/");
             });
             return;
         }
         setCallStatus("ended");
-        router.push("/");
+        router.replace("/");
     };
 
     const handleToggleMute = () => setIsMuted((prev) => !prev)
@@ -134,12 +147,12 @@ export default function Home() {
     const handleAddMessage = (
         content: string,
         isInterviewer = false,
-        id: number | false = false,
+        id: string | false = false,
     ) => {
         if (id) {
-            const idStr = id;
-            setMessages((prev: any) => {
-                const idx = prev.findIndex((msg: any) => msg.id === idStr);
+            const idStr = String(id);
+            setMessages(prev => {
+                const idx = prev.findIndex(msg => msg.id === idStr);
                 if (idx !== -1) {
                     return prev.map((msg: any, i: any) =>
                         i === idx
@@ -252,7 +265,6 @@ ${code}
                 return;
             }
 
-            // Keep at most 5 items, and be defensive about field names
             const memoryInsights = results.slice(0, 5).map((item, idx) => {
                 const q = (item.question || item.pageContent || "").toString().trim();
                 const a = (item.answer || item.metadata?.answer || "").toString().trim();
@@ -278,7 +290,9 @@ ${code}
             await feedback();
             return;
         }
-        const lastQuestion = { role: "assistant", content: messages[messages.length - 1].content };
+        const lastMsg = messages[messages.length - 1];
+        if (!lastMsg) return;
+        const lastQuestion = { role: "assistant", content: lastMsg.content };
         const content = `Here is the code I wrote:
         \`\`\`javascript
         ${codeAttached}
@@ -312,20 +326,15 @@ ${code}
         upsertTrack.current = [...upsertTrack.current, { question: lastQuestion.content, answer: newPrompt.content }]
     }
 
-    const startInterview = async (userData: any) => {
-        if (session?.user?.id) {
-            try {
-                await startChatStream([], false, true, userData)
-                // setPrompts(prompt)
-            } catch {
-                showToast("Something went wrong, Redirecting to home page., Try again", "error")
-                router.replace("/")
-            }
-        }
-    }
-
-    const startChatStream = async (prompt: any, feedback = false, startingInterview = false, userData: any, isLastInteraction = false) => {
+    const startChatStream = async (
+        prompt: any,
+        feedback = false,
+        startingInterview = false,
+        userData: any,
+        isLastInteraction = false
+    ) => {
         setIsThinking(true);
+        lastRequestRef.current = { prompt, feedback, startingInterview, userData, isLastInteraction };
         const controller = new AbortController();
         abortControllerRef.current = controller;
 
@@ -335,136 +344,225 @@ ${code}
         let completeResponse = "";
         const id = Math.floor(100000 + Math.random() * 900000);
 
-        fetch("/api/chat", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: controller.signal,
-            body: JSON.stringify({ prompt, feedback, startingInterview, userData, isLastInteraction }),
-        })
-            .then(async (res) => {
-                if (!res.ok) {
-                    setStatusMsg(`Error: ${res.status} ${res.statusText}`);
-                    return;
-                }
+        const handleStream = async (res: Response) => {
+            const reader = res.body!.getReader();
+            const decoder = new TextDecoder();
+            let buffer = "";
 
-                const reader = res.body!.getReader();
-                const decoder = new TextDecoder();
-                let buffer = "";
+            const idStr = String(id);
 
-                while (true) {
-                    const { done, value } = await reader.read();
-                    if (done) break;
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
 
-                    buffer += decoder.decode(value, { stream: true });
+                buffer += decoder.decode(value, { stream: true });
 
-                    const parts = buffer.split("\n\n");
-                    buffer = parts.pop()!;
-                    for (const part of parts) {
-                        const lines = part.split(/\r?\n/);
-                        for (const line of lines) {
-                            if (!line.startsWith("data:")) continue;
-                            const jsonStr = line.slice("data:".length).trim();
-                            try {
-                                const data = JSON.parse(jsonStr) as StreamMessage;
-                                switch (data.type) {
-                                    case "status":
-                                        setStatusMsg(data.message);
-                                        break;
-                                    case "text_chunk":
-                                        handleAddMessage(data.content, true, id);
-                                        completeResponse = completeResponse + data.content;
-                                        // Hide loading state as soon as text starts appearing
-                                        setIsThinking(false);
-                                        break;
-                                    case "audio_chunk":
-                                        audioQueueRef.current.push(data.audioUrl);
-                                        if (!isPlayingRef.current) {
-                                            playNextAudio();
-                                            if (callStatus !== "connected") {
-                                                setCallStatus("connected")
-                                            }
-                                        }
-                                        break;
-                                    case "error":
-                                        setStatusMsg(`Error: ${data.message}`);
-                                        setIsThinking(false);
-                                        showToast("Something went wrong! Try again.", "error")
-                                        break;
-                                    case "complete":
-                                        setStatusMsg("✅ Complete");
-                                        noOfQuestionAsked.current = noOfQuestionAsked.current + 1;
-                                        ragImplementation(completeResponse);
-                                        if (!creditsDeducted && !feedback) {
-                                            await deductCredits();
-                                        }
-                                        if (isLastInteraction) {
-                                            isFinalInteractionRef.current = true;
-                                            redirectToFeedbackPage(prompts);
-                                        }
-                                        break;
-                                    default:
-                                        break;
-                                }
-                            } catch (_) {
-                                showToast("Something went wrong! Try again.", "error")
+                const parts = buffer.split("\n\n");
+                buffer = parts.pop()!;
+
+                for (const part of parts) {
+                    const lines = part.split(/\r?\n/);
+                    for (const line of lines) {
+                        if (!line.startsWith("data:")) continue;
+                        const jsonStr = line.slice("data:".length).trim();
+
+                        try {
+                            const data = JSON.parse(jsonStr) as StreamMessage;
+
+                            switch (data.type) {
+                                case "status":
+                                    setStatusMsg(data.message);
+                                    break;
+
+                                case "text_chunk":
+                                    if (callStatus !== "connected") {
+                                        setCallStatus("connected");
+                                    }
+                                    handleAddMessage(data.content, true, idStr);
+                                    completeResponse = completeResponse + data.content;
+                                    setIsThinking(false);
+                                    if (!streamMsgIdRef.current) streamMsgIdRef.current = idStr;
+                                    break;
+
+                                case "audio_chunk":
+                                    audioQueueRef.current.push(data.audioUrl);
+                                    if (!isPlayingRef.current) {
+                                        playNextAudio();
+                                    }
+                                    break;
+
+                                case "error":
+                                    setStatusMsg(`Error: ${data.message}`);
+                                    setIsThinking(false);
+                                    break;
+
+                                case "complete":
+                                    setStatusMsg("✅ Complete");
+                                    noOfQuestionAsked.current = noOfQuestionAsked.current + 1;
+                                    ragImplementation(completeResponse);
+
+                                    if (!creditsDeducted && !feedback) {
+                                        await deductCredits();
+                                    }
+
+                                    if (isLastInteraction) {
+                                        isFinalInteractionRef.current = true;
+                                        redirectToFeedbackPage(prompts);
+                                    }
+                                    streamMsgIdRef.current = null;
+                                    break;
+
+                                default:
+                                    break;
                             }
+                        } catch {
+                            showToast("Something went wrong! Try again.", "error");
                         }
                     }
                 }
-                reader.releaseLock();
-            })
-            .catch((err) => {
-                if (controller.signal.aborted) {
-                } else {
-                    console.error("Fetch error:", err);
-                    setStatusMsg(`Connection error: ${err}`);
-                    setIsThinking(false);
-                    showToast("Something went wrong! Try again.", "error")
-                }
-            });
-    }
+            }
 
-    const storeNextInterviewInstruction = async (conversationHistory: any[]) => {
-        try {
-            const payload = {
-                googleId: session?.user?.id,
-                userName: userProfile?.name,
-                technology: userProfile?.technology,
-                experienceYears: userProfile?.experienceLevel,
-                targetCompany: userProfile?.targetCompany,
-                interviewFocus: userProfile?.interviewFocus,
-                fullConversation: conversationHistory,
-                previousInstruction: JSON.stringify(userProfile?.instruction) || null
-            };
-            fetch("/api/next-instruction", {
+            reader.releaseLock();
+        };
+
+        const callAPI = () =>
+            fetch("/api/chat", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(payload)
-            }).catch(() => { });
+                signal: controller.signal,
+                body: JSON.stringify({
+                    prompt,
+                    feedback,
+                    startingInterview,
+                    userData,
+                    isLastInteraction,
+                }),
+            });
+
+        // ---- first attempt ----
+        try {
+            if (streamMsgIdRef.current) {
+                setMessages(prev => prev.filter(m => m.id !== streamMsgIdRef.current));
+                streamMsgIdRef.current = null;
+            }
+            // in Retry onClick (before startChatStream)
+            audioQueueRef.current = [];
+            isPlayingRef.current = false;
+            if (typeof window !== "undefined") {
+                const audios = document.getElementsByTagName("audio");
+                for (let i = 0; i < audios.length; i++) { audios[i].pause(); audios[i].src = ""; }
+            }
+
+            const res = await callAPI();
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            await handleStream(res);
         } catch (err) {
-            console.log("error in nextInstruction")
+            if (controller.signal.aborted) return;
+
+            // show retry status + set call status
+            setStatusMsg("Hmm, connection lost. Retrying…");
+            setCallStatus("connecting");
+            setRetrying(true);
+
+            // wait 2s and retry once
+            await new Promise((r) => setTimeout(r, 2000));
+
+            try {
+                const retryRes = await callAPI();
+                if (!retryRes.ok) throw new Error(`HTTP ${retryRes.status}`);
+
+                // retry succeeded
+                setRetrying(false);
+                setStatusMsg(null);
+                setCallStatus("connected");
+                await handleStream(retryRes);
+            } catch (retryErr) {
+                setRetrying(false);
+                // retry failed -> show dialog
+                setIsThinking(false);
+                setShowRetryDialog(true);
+                setStatusMsg("Connection failed. Please try again.");
+            }
         }
     };
 
+    const startInterview = async (userData: any) => {
+        if (session?.user?.id) {
+            try {
+                await startChatStream([], false, true, userData)
+            } catch {
+                showToast("Something went wrong, Redirecting to home page., Try again", "error")
+                router.replace("/")
+            }
+        }
+    }
+
+    const storeNextInterviewInstruction = (conversationHistory: any[]) => {
+        (async () => {
+            console.log("[next-instruction] start", { time: Date.now() });
+            try {
+                const payload = {
+                    googleId: session?.user?.id,
+                    userName: userProfile?.name,
+                    technology: userProfile?.technology,
+                    experienceYears: userProfile?.experienceLevel,
+                    targetCompany: userProfile?.targetCompany,
+                    interviewFocus: userProfile?.interviewFocus,
+                    fullConversation: conversationHistory,
+                    previousInstruction: JSON.stringify(userProfile?.instruction) || null,
+                };
+
+                if (typeof navigator !== "undefined" && "sendBeacon" in navigator) {
+                    try {
+                        const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+                        const ok = navigator.sendBeacon("/api/next-instruction", blob);
+                        console.log("[next-instruction] sendBeacon returned:", ok);
+                        if (ok) return;
+                    } catch (beaconErr) {
+                        console.warn("[next-instruction] sendBeacon threw:", beaconErr);
+                    }
+                }
+
+                console.log("[next-instruction] falling back to fetch");
+
+                const execOnce = async () => {
+                    console.log("[next-instruction] fetch attempt start");
+                    const res = await fetchWithTimeout("/api/next-instruction", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(payload),
+                        keepalive: true,
+                    }, 6000);
+                    console.log("[next-instruction] fetch attempt done, status:", res.status);
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    return res;
+                };
+
+                await runWithSingleRetry(execOnce, 1200);
+                console.log("[next-instruction] finished runWithSingleRetry");
+            } catch (err) {
+                console.error("[next-instruction] failed after one retry:", err);
+            }
+        })();
+    };
 
     const redirectToFeedbackPage = (entireConversation: any) => {
-        const userData = { ...userProfile, avatarUrl: session?.user?.image }
+        useInterviewStore.getState().setEntireConversation(entireConversation);
 
-        const params = new URLSearchParams({
-            userProfile: JSON.stringify(userData),
-            entireConversation: JSON.stringify(entireConversation),
-        });
+        const userData = { ...userProfile, avatarUrl: session?.user?.image };
+        useInterviewStore.getState().setUserProfile(userData);
 
         storeNextInterviewInstruction(entireConversation);
 
-        router.replace(`/feedback?${params.toString()}`);
-    }
+        router.replace("/feedback");
+    };
 
     const feedback = async () => {
         if (isEnded.current) return;
         isEnded.current = true;
-        setRecordingStatus("ended")
+        setRecordingStatus("ended");
         const entireConversation: { role: "assistant" | "user"; content: string; }[] = []
+        console.log("FeedBack ++++++++++++++++++++++++++++++++++++++++++ +++ ========", messages)
         messages.forEach(item => {
             if (item.sender === "interviewer") {
                 entireConversation.push({
@@ -508,17 +606,19 @@ ${code}
             });
 
             if (res.ok) {
-                const data = await res.json();
+                await res.json();
                 setCreditsDeducted(true);
             } else if (res.status === 402) {
                 const data = await res.json();
                 showToast(`Insufficient balance. You have ${data.balance.toFixed(2)}. Please add more credits to continue`, "info");
                 handleEndCall();
             } else {
-                console.log("Failed to deduct Credit")
+                showToast("Payment couldn’t be processed from your wallet. Redirecting you to the home page. Please try again.", "error")
+                router.replace("/");
             }
         } catch (_) {
-            console.log("Error deducting credits");
+            showToast("Payment couldn’t be processed from your wallet. Redirecting you to the home page. Please try again.", "error")
+            router.replace("/");
         }
     }
 
@@ -544,13 +644,6 @@ ${code}
     }, [callStatus])
 
     useEffect(() => {
-        if (status === "loading") return
-        if (!session) {
-            router.replace("/getstarted")
-        }
-    }, [session, status, router])
-
-    useEffect(() => {
         if (showInstructions) return;
         if (hasStarted.current) return;
 
@@ -558,7 +651,7 @@ ${code}
 
         (async () => {
             if (!session?.user?.id) {
-                router.push("/");
+                router.replace("/");
                 showToast("Session expired after reload. Please restart.", "info");
                 return;
             }
@@ -652,7 +745,23 @@ ${code}
         };
     }, [callStatus, creditsDeducted]);
 
-    const [showInstructions, setShowInstructions] = useState(true);
+    useEffect(() => {
+        // Ensure there is something to pop back from
+        window.history.pushState(null, "", window.location.href);
+
+        const onPopState = (e: PopStateEvent) => {
+            e.preventDefault?.();           // harmless in most browsers
+            // Soft redirect (SPA). If this ever fails, fall back to full reload.
+            try {
+                router.replace("/");
+            } catch {
+                window.location.replace("/"); // hard redirect fallback
+            }
+        };
+
+        window.addEventListener("popstate", onPopState);
+        return () => window.removeEventListener("popstate", onPopState);
+    }, [router]);
 
     return (
         <>
@@ -738,6 +847,45 @@ ${code}
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+            <AlertDialog open={showRetryDialog} onOpenChange={setShowRetryDialog}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Connection Failed</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            We couldn’t reconnect to Emily after retrying. Would you like to try again?
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogAction
+                            disabled={retrying}
+                            onClick={async () => {
+                                setShowRetryDialog(false);
+                                abortControllerRef.current?.abort();
+                                const args = lastRequestRef.current;
+                                if (args) {
+                                    await startChatStream(args.prompt, args.feedback, args.startingInterview, args.userData, args.isLastInteraction);
+                                } else {
+                                    showToast("Something went wrong. Redirecting to home page. Try again.", "error");
+                                    setCallStatus("ended");
+                                    router.replace("/");
+                                }
+                            }}
+                        >
+                            Retry
+                        </AlertDialogAction>
+                        <AlertDialogCancel
+                            onClick={() => {
+                                setShowRetryDialog(false);
+                                setCallStatus("ended");
+                                router.replace("/");
+                            }}
+                        >
+                            End Interview
+                        </AlertDialogCancel>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
             <InterviewInstructionsModal
                 open={showInstructions}
                 onConsent={() => setShowInstructions(false)}

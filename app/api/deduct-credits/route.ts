@@ -49,7 +49,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const newBalance = Number((currentBalance - 0.2).toFixed(2));
+    const newBalance = Number((currentBalance - 10).toFixed(2));
 
     // Update user balance
     await userRef.update({
@@ -60,7 +60,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       balance: newBalance,
-      deducted: 0.2,
+      deducted: 10,
     });
   } catch (error) {
     console.error("Error deducting credits:", error);

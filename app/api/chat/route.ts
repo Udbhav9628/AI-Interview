@@ -8,6 +8,7 @@ import {
 import OpenAI from "openai";
 
 export const runtime = "edge";
+const MODEL = process.env.OPENAI_MODEL_CHAT || "gpt-4o";
 
 // const openai = new OpenAI({
 //   apiKey: process.env.OPENROUTER_API_KEY,
@@ -92,7 +93,7 @@ export async function POST(req: Request) {
             prompt
           );
           const chatStream = await openai.chat.completions.create({
-            model: "gpt-4o",
+            model: MODEL,
             messages: prompt,
             stream: true,
           });
@@ -264,7 +265,6 @@ export async function POST(req: Request) {
             }
           }
 
-          // 3. After the loop, if anything remains in pendingBuffer (no trailing punctuation), send it too.
           if (pendingBuffer.trim().length > 0) {
             const leftover = cleanForTTS(pendingBuffer.trim());
             sendSSE({ type: "tts_progress", text: leftover });
@@ -327,7 +327,6 @@ export async function POST(req: Request) {
             }
           }
 
-          // 4. Send a final “complete” event so client knows everything’s done
           sendSSE({ type: "complete", message: "All processing complete." });
         } catch (err: any) {
           console.error("Streaming error:", err);
