@@ -8,9 +8,15 @@ import chalk from "chalk";
 
 const MODEL = process.env.OPENAI_MODEL_NEXT_INSTRUCTION || "gpt-4o";
 
+const TPM_LIMIT = Number(process.env.OPENAI_TPM_LIMIT) || 30000;
+const ESTIMATED_OUTPUT_TOKENS =
+  Number(process.env.ESTIMATED_OUTPUT_TOKENS) || 3000;
+const SAFETY_MARGIN_TOKENS = 500;
+
 function parsePrivateKey(key: string) {
   return key.replace(/\\n/g, "\n");
 }
+
 if (!getApps().length) {
   initializeApp({
     credential: cert({
@@ -20,13 +26,22 @@ if (!getApps().length) {
     }),
   });
 }
-const db = getFirestore();
 
+const db = getFirestore();
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 const tokenizer = new GPT3Tokenizer({ type: "gpt3" });
 
 function countTokens(text: string): number {
   return tokenizer.encode(text).bpe.length;
+}
+
+function countTokensForMessages(
+  messages: Array<{ role: string; content: string }>
+) {
+  return messages.reduce(
+    (acc, m) => acc + countTokens(`${m.role}: ${m.content}`),
+    0
+  );
 }
 
 function trimMessagesToTokenLimitKeepEnd(
@@ -92,15 +107,14 @@ export async function POST(req: Request) {
       .limit(200)
       .get();
 
-    if (docsSnap.docs?.length === 0) {
+    if (!docsSnap || docsSnap.docs.length === 0) {
       return NextResponse.json(
         { error: "no history in firebase" },
         { status: 500 }
       );
     }
 
-    const docsChron = docsSnap.docs.slice();
-
+    const docsChron = docsSnap.docs.slice().reverse();
     const conversationHistory = docsChron.flatMap((doc) => {
       const data = doc.data() as Record<string, any>;
       const items: Array<{ role: "assistant" | "user"; content: string }> = [];
@@ -113,23 +127,41 @@ export async function POST(req: Request) {
       return items;
     });
 
-    console.log(
-      chalk.red("conversationHistory length  +++"),
-      conversationHistory.length
-    );
-
-    const trimmedHistory5k = trimMessagesToTokenLimitKeepEnd(
-      conversationHistory,
-      19000
-    );
-
     const fc = normalizeFullConversation(fullConversation);
-    const mergedTranscript = [...trimmedHistory5k, ...fc];
 
-    console.log(chalk.red("trimmedHistory  +++"), mergedTranscript);
-    console.log(
-      chalk.red("mergedTranscript length  +++"),
-      mergedTranscript.length
+    const sysBase = nextInterviewInstructionPrompt({
+      userName,
+      technology,
+      experienceYears,
+      targetCompany,
+      interviewFocus,
+      conversationHistory: [],
+      previousInstruction,
+    });
+
+    const sysBaseTokens = countTokens(sysBase);
+    const fcTokens = countTokensForMessages(fc);
+
+    let allowedForConversationHistory =
+      TPM_LIMIT -
+      sysBaseTokens -
+      fcTokens -
+      ESTIMATED_OUTPUT_TOKENS -
+      SAFETY_MARGIN_TOKENS;
+
+    if (allowedForConversationHistory < 0) {
+      allowedForConversationHistory = 0;
+    }
+
+    if (allowedForConversationHistory === 0) {
+      console.warn(
+        "No token budget available for stored conversationHistory; it will be excluded."
+      );
+    }
+
+    const trimmedConversationHistory = trimMessagesToTokenLimitKeepEnd(
+      conversationHistory,
+      allowedForConversationHistory
     );
 
     const sys = nextInterviewInstructionPrompt({
@@ -138,32 +170,102 @@ export async function POST(req: Request) {
       experienceYears,
       targetCompany,
       interviewFocus,
-      conversationHistory: trimmedHistory5k,
+      conversationHistory: [...trimmedConversationHistory, ...fc],
       previousInstruction,
     });
 
-    console.log(chalk.red("NextInstruction Prompt =====", sys));
+    const sysTokens = countTokens(sys);
+
+    const trimmedConvTokens = countTokensForMessages(
+      trimmedConversationHistory.map((m) => ({
+        role: m.role,
+        content: m.content,
+      }))
+    );
+
+    const remainingForOutput = TPM_LIMIT - sysTokens - SAFETY_MARGIN_TOKENS;
+
+    const maxTokensForResponse = Math.max(
+      32,
+      Math.min(ESTIMATED_OUTPUT_TOKENS, Math.max(0, remainingForOutput))
+    );
 
     const messages: Array<{
       role: "system" | "assistant" | "user";
       content: string;
-    }> = [{ role: "system", content: sys }, ...mergedTranscript];
+    }> = [{ role: "system", content: sys }];
+
+    console.log("Token debug:", {
+      TPM_LIMIT,
+      sysBaseTokens,
+      sysTokens,
+      fcTokens,
+      trimmedConvTokens,
+      allowedForConversationHistory,
+      trimmedConversationLength: trimmedConversationHistory.length,
+      maxTokensForResponse,
+    });
 
     const completion = await openai.chat.completions.create({
       model: MODEL,
       messages,
-      max_completion_tokens: 800,
+      temperature: 0.0,
+      max_tokens: maxTokensForResponse,
+      response_format: { type: "json_object" },
     });
 
-    console.log("IN here yoooo ===", completion);
+    const raw = completion.choices[0]?.message?.content?.trim() || "";
 
-    const raw = completion.choices[0]?.message?.content?.trim() || "{}";
-    let json: any;
-    try {
-      json = JSON.parse(raw);
-    } catch {
+    let json: any = null;
+    function tryParse(s: string) {
+      try {
+        return JSON.parse(s);
+      } catch {
+        return null;
+      }
+    }
+
+    json = tryParse(raw);
+
+    if (!json) {
+      const cleaned = raw
+        .replace(/^[\s\S]*?```(?:json)?\s*/, "")
+        .replace(/\s*```[\s\S]*$/m, "")
+        .replace(/^[\s\S]*?:\s*/m, "")
+        .trim();
+      json = tryParse(cleaned);
+    }
+
+    if (!json) {
+      const firstBrace = raw.indexOf("{");
+      if (firstBrace !== -1) {
+        let depth = 0;
+        let endIdx = -1;
+        for (let i = firstBrace; i < raw.length; i++) {
+          const ch = raw[i];
+          if (ch === "{") depth++;
+          else if (ch === "}") {
+            depth--;
+            if (depth === 0) {
+              endIdx = i;
+              break;
+            }
+          }
+        }
+        if (endIdx !== -1) {
+          const candidate = raw.slice(firstBrace, endIdx + 1);
+          json = tryParse(candidate);
+        }
+      }
+    }
+
+    if (!json) {
+      console.error("JSON parse failed. Raw model output:", raw);
       return NextResponse.json(
-        { error: "Model did not return valid JSON", raw },
+        {
+          error: "Model did not return valid JSON",
+          raw,
+        },
         { status: 422 }
       );
     }

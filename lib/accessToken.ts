@@ -48,7 +48,7 @@ async function getAccessToken(): Promise<string> {
     }
 
     const { access_token } = await response.json();
-    console.log("This is access token ==", access_token);
+    // console.log("This is access token ==", access_token);
     return access_token;
   } catch (error) {
     console.error("In the token ==>", error);

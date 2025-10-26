@@ -22,7 +22,7 @@ import InterviewInstructionsModal from "@/components/InterviewInstructionsModal"
 import { fetchWithTimeout, runWithSingleRetry } from "@/lib/fetchWithSingleRetry"
 import { useInterviewStore } from "@/stores/interviewStore"
 
-const maxQuestion = 2;
+const maxQuestion = 8;
 
 type StreamMessage =
     | { type: "status"; message: string }
@@ -37,6 +37,7 @@ export default function Home() {
     const { showToast } = useToast();
 
     const isEnded = useRef(false);
+    const lastResponse = useRef<any>(null);
     const upsertTrack = useRef([]);
     const noOfQuestionAsked = useRef(0)
     const hasStarted = useRef(false)
@@ -100,10 +101,8 @@ export default function Home() {
                 hasShownTranscription.current = true
             }
 
-            // ✅ Redirect here when all audio has finished
             if (isFinalInteractionRef.current) {
-                console.log("In here Redirect ==", prompts)
-                redirectToFeedbackPage(prompts);
+                redirectToFeedbackPage();
             }
             return;
         }
@@ -184,6 +183,7 @@ export default function Home() {
                     timestamp: new Date()
                 },
             ]);
+            lastResponse.current = content
         }
     };
 
@@ -284,8 +284,8 @@ ${code}
     };
 
     const appendPrompt = async (newPrompt: { role: string; content: string }) => {
-        console.log("in here noOfQuestionAsked", noOfQuestionAsked.current)
-        console.log("maxQuestion =", maxQuestion);
+        // console.log("in here noOfQuestionAsked", noOfQuestionAsked.current)
+        // console.log("maxQuestion =", maxQuestion);
         if (noOfQuestionAsked.current >= maxQuestion) {
             await feedback();
             return;
@@ -317,11 +317,8 @@ ${code}
         }
 
         await startChatStream([...prompts, lastQuestion, newPrompt], false, false, userData)
-        if (prompts?.length > 5) {
-            setPrompts((pre: any[]) => [pre[0], ...pre.slice(pre.length - 5, pre.length), lastQuestion, newPrompt]);
-        } else {
-            setPrompts((pre: any[]) => [...pre, lastQuestion, newPrompt]);
-        }
+
+        setPrompts((pre: any[]) => [...pre, lastQuestion, newPrompt]);
 
         upsertTrack.current = [...upsertTrack.current, { question: lastQuestion.content, answer: newPrompt.content }]
     }
@@ -407,7 +404,6 @@ ${code}
 
                                     if (isLastInteraction) {
                                         isFinalInteractionRef.current = true;
-                                        redirectToFeedbackPage(prompts);
                                     }
                                     streamMsgIdRef.current = null;
                                     break;
@@ -499,7 +495,7 @@ ${code}
 
     const storeNextInterviewInstruction = (conversationHistory: any[]) => {
         (async () => {
-            console.log("[next-instruction] start", { time: Date.now() });
+            // console.log("[next-instruction] start", { time: Date.now() });
             try {
                 const payload = {
                     googleId: session?.user?.id,
@@ -516,43 +512,48 @@ ${code}
                     try {
                         const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
                         const ok = navigator.sendBeacon("/api/next-instruction", blob);
-                        console.log("[next-instruction] sendBeacon returned:", ok);
+                        // console.log("[next-instruction] sendBeacon returned:", ok);
                         if (ok) return;
                     } catch (beaconErr) {
                         console.warn("[next-instruction] sendBeacon threw:", beaconErr);
                     }
                 }
 
-                console.log("[next-instruction] falling back to fetch");
+                // console.log("[next-instruction] falling back to fetch");
 
                 const execOnce = async () => {
-                    console.log("[next-instruction] fetch attempt start");
+                    // console.log("[next-instruction] fetch attempt start");
                     const res = await fetchWithTimeout("/api/next-instruction", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify(payload),
                         keepalive: true,
                     }, 6000);
-                    console.log("[next-instruction] fetch attempt done, status:", res.status);
+                    // console.log("[next-instruction] fetch attempt done, status:", res.status);
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);
                     return res;
                 };
 
                 await runWithSingleRetry(execOnce, 1200);
-                console.log("[next-instruction] finished runWithSingleRetry");
+                // console.log("[next-instruction] finished runWithSingleRetry");
             } catch (err) {
                 console.error("[next-instruction] failed after one retry:", err);
             }
         })();
     };
 
-    const redirectToFeedbackPage = (entireConversation: any) => {
-        useInterviewStore.getState().setEntireConversation(entireConversation);
+    const redirectToFeedbackPage = () => {
+        const conversationToStore: { role: "assistant" | "user"; content: string }[] = messages.map((item) => ({
+            role: item.sender === "interviewer" ? "assistant" : "user",
+            content: item.content,
+        }));
+
+        useInterviewStore.getState().setEntireConversation(conversationToStore);
 
         const userData = { ...userProfile, avatarUrl: session?.user?.image };
         useInterviewStore.getState().setUserProfile(userData);
 
-        storeNextInterviewInstruction(entireConversation);
+        storeNextInterviewInstruction([...conversationToStore, { role: "user", content: lastResponse.current }]);
 
         router.replace("/feedback");
     };
@@ -562,7 +563,7 @@ ${code}
         isEnded.current = true;
         setRecordingStatus("ended");
         const entireConversation: { role: "assistant" | "user"; content: string; }[] = []
-        console.log("FeedBack ++++++++++++++++++++++++++++++++++++++++++ +++ ========", messages)
+        // console.log("FeedBack ++++++++++++++++++++++++++++++++++++++++++ +++ ========", messages)
         messages.forEach(item => {
             if (item.sender === "interviewer") {
                 entireConversation.push({

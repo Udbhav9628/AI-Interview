@@ -65,7 +65,7 @@ export default function GoogleSignUp() {
       return (
         <>
           <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-          Signing in...
+          Continuing...
         </>
       );
     }
@@ -91,7 +91,7 @@ export default function GoogleSignUp() {
           />
           <path d="M1 1h22v22H1z" fill="none" />
         </svg>
-        Sign up with Google
+        Continue with Google
       </>
     );
   };
@@ -99,7 +99,7 @@ export default function GoogleSignUp() {
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <h2 className="text-2xl font-bold text-black">Sign Up with Google</h2>
+        <h2 className="text-2xl font-bold text-black">Continue with Google</h2>
         <p className="text-gray-600">Create your account to get started with personalized AI mock interviews.</p>
       </div>
 

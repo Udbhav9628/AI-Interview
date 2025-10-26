@@ -37,19 +37,15 @@ export async function POST(req: Request) {
   const event = JSON.parse(buf.toString("utf8"));
   const { payload, event: eventName } = event;
 
-  // Only act on successful payments
   if (eventName === "payment.captured") {
     const payment = payload.payment.entity;
     const userId = payment.notes?.userId;
 
-    // Convert payment amount to dollars
     let amountInDollars = 0;
     if (payment.currency === "INR") {
-      // Convert INR to USD (amount is in paise, so divide by 100 first)
       const amountInRupees = payment.amount / 100;
-      amountInDollars = amountInRupees / 80; // Assuming 1 USD = 80 INR
+      amountInDollars = amountInRupees / 80;
     } else if (payment.currency === "USD") {
-      // Amount is in cents, so divide by 100
       amountInDollars = payment.amount / 100;
     }
 
@@ -66,10 +62,8 @@ export async function POST(req: Request) {
       ),
     };
 
-    // Write to Firestore payments collection
     await db.collection("payments").doc(payment.id).set(record);
 
-    // Update user balance if userId exists
     if (userId) {
       try {
         const userRef = db.collection("users").doc(userId);
@@ -80,18 +74,12 @@ export async function POST(req: Request) {
           const currentBalance = userData?.balance || 0;
           const newBalance = currentBalance + amountInDollars;
 
-          console.log("newBalance", newBalance);
-          // Update user balance
           await userRef.update({
             balance: newBalance,
             lastPaymentAt: admin.firestore.Timestamp.fromMillis(
               payment.created_at * 1000
             ),
           });
-
-          console.log(
-            `✅ Updated balance for user ${userId}: $${currentBalance} → $${newBalance}`
-          );
         } else {
           console.warn(`⚠️ User ${userId} not found in users collection`);
         }

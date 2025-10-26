@@ -79,13 +79,13 @@ export default async function Home() {
                     </Link>
                   )}
 
-                  <Button
+                  {/* <Button
                     size="lg"
                     variant="outline"
                     className="w-full sm:w-[180px] justify-center items-center"
                   >
                     Watch Demo
-                  </Button>
+                  </Button> */}
                 </div>
 
 
@@ -436,13 +436,13 @@ export default async function Home() {
                       </Button>
                     </Link>
                   )}
-                <Button
+                {/* <Button
                   size="lg"
                   variant="outline"
                   className="bg-primary-foreground/10 text-primary-foreground border-primary-foreground/20 hover:bg-primary-foreground/20"
                 >
                   Watch Demo
-                </Button>
+                </Button> */}
               </div>
             </div>
           </div>

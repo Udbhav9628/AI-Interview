@@ -101,10 +101,9 @@ export default function PricingCard({
   // };
 
   const onClick = (index: number) => {
-    console.log("index", index)
     switch (index) {
       case 1:
-        handlePayment(100)
+        handlePayment(Number(process.env.TESTAMOUNT) || 100)
         break;
       case 2:
         handlePayment(250)
