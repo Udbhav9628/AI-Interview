@@ -95,14 +95,14 @@ export default async function TermsOfService() {
                             <section className="rounded-lg border bg-background p-6">
                                 <h2 className="text-lg font-semibold">8. Disclaimers</h2>
                                 <p className="mt-2 text-muted-foreground">
-                                    THE SERVICE IS PROVIDED "AS IS" WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED. TO THE FULLEST EXTENT PERMITTED BY LAW, TECHINTERVIEWAI DISCLAIMS ALL WARRANTIES, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT.
+                                    The service is provided “as is” without warranties of any kind, express or implied. To the fullest extent permitted by law, TechInterviewAI disclaims all warranties, including merchantability, fitness for a particular purpose, and non-infringement.
                                 </p>
                             </section>
 
                             <section className="rounded-lg border bg-background p-6">
                                 <h2 className="text-lg font-semibold">9. Limitation of Liability</h2>
                                 <p className="mt-2 text-muted-foreground">
-                                    TO THE MAXIMUM EXTENT PERMITTED BY LAW, TECHINTERVIEWAI SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, OR FOR LOSS OF PROFITS, REVENUE, OR DATA.
+                                    To the maximum extent permitted by law, TechInterviewAI shall not be liable for any indirect, incidental, special, consequential, or punitive damages, or for any loss of profits, revenue, or data.
                                 </p>
                             </section>
 

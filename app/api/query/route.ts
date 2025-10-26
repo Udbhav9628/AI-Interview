@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
       filter
     );
 
-    console.log("hello from retrive ====", pineconeResults);
+    // console.log("hello from retrive ====", pineconeResults);
 
     const firebaseIds = pineconeResults
       .map((doc: any) => doc.metadata?.firebaseId)

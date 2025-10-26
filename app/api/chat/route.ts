@@ -37,10 +37,10 @@ export async function POST(req: Request) {
   } = body;
   let prompt: any[] = [];
 
-  console.log(
-    "userdata.instruction ===============================================",
-    userData.instruction
-  );
+  // console.log(
+  //   "userdata.instruction ===============================================",
+  //   userData.instruction
+  // );
 
   const systemPrompt = openingPrompt(userData);
   if (startingInterview) {
@@ -88,10 +88,10 @@ export async function POST(req: Request) {
         try {
           sendSSE({ type: "status", message: "Starting chat completion..." });
 
-          console.log(
-            "prompt =========================== ++++++++++++++ ++++++++++++++++++++++++++",
-            prompt
-          );
+          // console.log(
+          //   "prompt =========================== ++++++++++++++ ++++++++++++++++++++++++++",
+          //   prompt
+          // );
           const chatStream = await openai.chat.completions.create({
             model: MODEL,
             messages: prompt,
@@ -126,7 +126,7 @@ export async function POST(req: Request) {
                   languageCode: "en-US",
                   name: "en-US-Chirp3-HD-Callirrhoe",
                 },
-                audioConfig: { audioEncoding: "MP3" },
+                audioConfig: { audioEncoding: "MP3", speakingRate: 2 },
               };
 
               try {

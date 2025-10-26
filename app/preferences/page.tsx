@@ -137,7 +137,7 @@ export default function OnboardingFlow() {
             <div className="w-full max-w-2xl">
                 <div className="mb-8 text-center">
                     <h1 className="text-3xl font-bold tracking-tight text-black sm:text-4xl">AI Mock Interview</h1>
-                    <p className="mt-2 text-lg text-gray-600">Set up your personalized interview experience</p>
+                    <p className="mt-2 text-lg text-gray-600">Begin your personalized interview experience</p>
                 </div>
 
                 <ProgressIndicator steps={steps} currentStep={currentStep} />
