@@ -100,7 +100,7 @@ export default function GoogleSignUp() {
     <div className="space-y-6">
       <div className="space-y-2">
         <h2 className="text-2xl font-bold text-black">Continue with Google</h2>
-        <p className="text-gray-600">Create your account to get started with personalized AI mock interviews.</p>
+        <p className="text-gray-600">Get started with your personalized experience.</p>
       </div>
 
       <div className="space-y-6">

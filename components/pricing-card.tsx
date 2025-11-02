@@ -17,6 +17,8 @@ export interface PricingCardProps {
   buttonText?: string;
   buttonVariant?: "default" | "outline";
   highlighted?: boolean;
+  actualAmount: number,
+  onAddClick: any
 }
 
 export default function PricingCard({
@@ -27,6 +29,8 @@ export default function PricingCard({
   buttonText = "Add to Wallet",
   buttonVariant = "outline",
   highlighted = false,
+  actualAmount,
+  onAddClick
 }: PricingCardProps) {
   const accent = (() => {
     const idx = typeof cardKey === "number" ? cardKey : (String(cardKey || "0").charCodeAt(0) % 3);
@@ -81,40 +85,6 @@ export default function PricingCard({
     }
   };
 
-  // const PushToPractice = async () => {
-  //   setLoader(true);
-  //   try {
-  //     const res = await fetch("/api/get-user-balance");
-  //     const data = await res.json();
-  //     if (res.ok && data.balance >= 0.20) {
-  //       router.push("/voiceCall");
-  //       setLoader(false);
-  //     } else {
-  //       showToast("Low balance! Please add credits to continue.", "info");
-  //       router.push("/#pricing");
-  //       setLoader(false);
-  //     }
-  //   } catch (e) {
-  //     showToast("Failed to check balance. Please try again.", "error");
-  //     setLoader(false);
-  //   }
-  // };
-
-  const onClick = (index: number) => {
-    switch (index) {
-      case 1:
-        handlePayment(Number(process.env.TESTAMOUNT) || 100)
-        break;
-      case 2:
-        handlePayment(250)
-        break;
-      case 3:
-        handlePayment(500)
-        break;
-
-    }
-  }
-
   return (
     <Card
       aria-labelledby={`pricing-${cardKey}-title`}
@@ -155,7 +125,7 @@ export default function PricingCard({
               data-amount={numericAmount}
               aria-label={`Add ${price} to wallet`}
               className={`min-w-[140px] ${highlighted ? "shadow-[0_8px_30px_rgba(99,102,241,0.12)]" : ""}`}
-              onClick={() => onClick(cardKey)}
+              onClick={() => onAddClick(actualAmount)}
               disabled={loader}
             >
               {loader ? (

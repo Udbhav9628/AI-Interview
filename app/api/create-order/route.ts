@@ -2,6 +2,7 @@ import Razorpay from "razorpay";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "../auth/[...nextauth]/route";
+import { handleError } from "@/lib/errorHandler";
 
 const razor = new Razorpay({
   key_id: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID!,
@@ -28,7 +29,7 @@ export async function POST(req: Request) {
       },
     });
     return NextResponse.json({ ...order, currency: "INR" });
-  } catch {
-    return NextResponse.error();
+  } catch (err: any) {
+    return handleError(err, 500);
   }
 }

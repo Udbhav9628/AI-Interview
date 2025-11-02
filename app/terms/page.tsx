@@ -67,8 +67,13 @@ export default async function TermsOfService() {
                             <section className="rounded-lg border bg-background p-6">
                                 <h2 className="text-lg font-semibold">4. Payments, Wallet &amp; Refunds</h2>
                                 <p className="mt-2 text-muted-foreground">
-                                    TechInterviewAI uses a wallet model to purchase interview sessions. Prices, taxes, and billing policies are displayed at the time of purchase. All purchases are non-refundable except where required by law or as expressly stated in a refund policy.
+                                    TechInterviewAI uses a wallet system to pay for interview sessions. Pricing, taxes, and billing details are shown before you complete a payment. Wallet top-ups are non-refundable.
                                 </p>
+
+                                <p className="mt-2 text-muted-foreground">
+                                    However, if your payment is successfully processed but the amount is not credited to your wallet, please contact us at <strong>support@aiinterview.dev</strong>. We will verify the transaction and process the refund if applicable.
+                                </p>
+
                             </section>
 
                             <section className="rounded-lg border bg-background p-6">

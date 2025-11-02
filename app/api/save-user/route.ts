@@ -1,6 +1,7 @@
 import { initializeApp, cert, getApps } from "firebase-admin/app";
 import { NextResponse } from "next/server";
 import { getFirestore } from "firebase-admin/firestore";
+import { handleError } from "@/lib/errorHandler";
 
 function parsePrivateKey(key: string) {
   return key.replace(/\\n/g, "\n");
@@ -23,10 +24,7 @@ export async function POST(req: Request) {
   const { googleId, email, ...rest } = body;
 
   if (!googleId) {
-    return NextResponse.json(
-      { error: "Google ID is required." },
-      { status: 400 }
-    );
+    return handleError("Google ID is required.", 400);
   }
 
   const userDoc = await db.collection("users").doc(googleId).get();
@@ -45,7 +43,7 @@ export async function POST(req: Request) {
       .set({
         googleId,
         email,
-        balance: 1,
+        balance: 30, //New user get Rs30
         createdAt: new Date(),
         ...rest,
       });
@@ -58,19 +56,13 @@ export async function GET(req: Request) {
   const googleId = searchParams.get("googleId");
 
   if (!googleId) {
-    return new Response(JSON.stringify({ error: "Missing googleId" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json" },
-    });
+    return handleError("Google ID is required.", 400);
   }
 
   try {
     const doc = await db.collection("users").doc(googleId).get();
     if (!doc.exists) {
-      return new Response(JSON.stringify({ error: "User not found" }), {
-        status: 404,
-        headers: { "Content-Type": "application/json" },
-      });
+      return handleError("User not found", 400);
     }
     const data = doc.data();
     return new Response(
@@ -90,10 +82,7 @@ export async function GET(req: Request) {
         headers: { "Content-Type": "application/json" },
       }
     );
-  } catch (error) {
-    return new Response(JSON.stringify({ error: "Failed to fetch user" }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
+  } catch (err: any) {
+    return handleError(err, 500);
   }
 }

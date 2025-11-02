@@ -11,16 +11,20 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import TestimonialCard from "@/components/testimonial-card";
 import FeatureCard from "@/components/feature-card";
-import PricingCard from "@/components/pricing-card";
 import FaqAccordion from "@/components/faq-accordion";
 import { getServerSession } from "next-auth";
 import { authOptions } from "./api/auth/[...nextauth]/route";
 import ProfileDialog from "@/components/profile-dialog";
 import StartPracticeButton from "@/components/StartPracticeButton";
-import AddAmountTrigger from "@/components/AddAmountTrigger";
 import Footer from "@/components/footer";
+import PricingSection from "@/components/PricingSection";
+
+const starter = 1;
+const popular = 5;
+const power = 10;
 
 export default async function Home() {
+
   const session = await getServerSession(authOptions);
 
   return (
@@ -337,56 +341,8 @@ export default async function Home() {
         </section>
 
         {/* Pricing Section */}
-        <section id="pricing" className="py-16 md:py-24 bg-muted">
-          <div className="container px-4 md:px-6">
-            <div className="flex flex-col items-center justify-center space-y-4 text-center">
-              <div className="space-y-2">
-                <div className="inline-block rounded-lg bg-primary/10 px-3 py-1 text-sm text-primary">
-                  Pricing
-                </div>
-                <h2 className="text-3xl font-bold tracking-tighter sm:text-4xl md:text-5xl">
-                  Simple, Pay-As-You-Go Pricing
-                </h2>
-                <p className="max-w-[900px] text-muted-foreground md:text-xl/relaxed lg:text-base/relaxed xl:text-xl/relaxed">
-                  Add funds to your wallet and practice at your own pace. Each interview costs just ₹10. Your balance never expires!
-                </p>
-              </div>
-            </div>
-            <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6 md:grid-cols-2 min-[981px]:grid-cols-3 mt-12">
-              <PricingCard
-                cardKey={1}
-                title="Starter Pack"
-                price="&#8377;100"
-                description="Perfect for getting started"
-                buttonText="Add &#8377;100 to Wallet"
-                buttonVariant="outline"
-              />
-              <PricingCard
-                cardKey={2}
-                title="Popular Pack"
-                price="&#8377;250"
-                description="Most popular choice"
-                buttonText="Add &#8377;250 to Wallet"
-                buttonVariant="default"
-                highlighted={true}
-              />
-              <PricingCard
-                cardKey={3}
-                title="Power Pack"
-                price="&#8377;500"
-                description="Pro prep plan"
-                buttonText="Add &#8377;500 to Wallet"
-                buttonVariant="outline"
-              />
-            </div>
-            <div className="mt-8 text-center">
-              <p className="text-muted-foreground text-sm">
-                Need a custom amount?{" "}
-                <AddAmountTrigger />
-              </p>
-            </div>
-          </div>
-        </section>
+        <PricingSection starter={starter} popular={popular} power={power} />
+
 
         {/* FAQ Section */}
         <section id="faq" className="py-16 md:py-24">

@@ -3,6 +3,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { initializeApp, cert, getApps } from "firebase-admin/app";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "../auth/[...nextauth]/route";
+import { handleError } from "@/lib/errorHandler";
 
 function parsePrivateKey(key: string) {
   return key.replace(/\\n/g, "\n");
@@ -32,7 +33,7 @@ export async function POST(req: Request) {
     const userDoc = await userRef.get();
 
     if (!userDoc.exists) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+      return handleError("User not found", 404);
     }
 
     const userData = userDoc.data();
@@ -62,11 +63,7 @@ export async function POST(req: Request) {
       balance: newBalance,
       deducted: 10,
     });
-  } catch (error) {
-    console.error("Error deducting credits:", error);
-    return NextResponse.json(
-      { error: "Failed to deduct credits" },
-      { status: 500 }
-    );
+  } catch (err: any) {
+    return handleError(err, 500);
   }
 }

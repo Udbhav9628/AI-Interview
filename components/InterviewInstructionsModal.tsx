@@ -35,7 +35,7 @@ export default function InterviewInstructionsModal({ open, onConsent }: Intervie
                     </li>
                     <li className="flex gap-2">
                         <Coins className="w-4 h-4 text-blue-300 mt-0.5" />
-                        ₹10 credits will be deducted when you start.
+                        $0.2 credits will be deducted when you start.
                     </li>
                     <li className="flex gap-2">
                         <ListChecks className="w-4 h-4 text-blue-300 mt-0.5" />

@@ -3,6 +3,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { initializeApp, cert, getApps } from "firebase-admin/app";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "../auth/[...nextauth]/route";
+import { handleError } from "@/lib/errorHandler";
 
 function parsePrivateKey(key: string) {
   return key.replace(/\\n/g, "\n");
@@ -38,11 +39,7 @@ export async function GET(req: Request) {
     const balance = userData?.balance || 0;
 
     return NextResponse.json({ balance });
-  } catch (error) {
-    console.error("Error fetching user balance:", error);
-    return NextResponse.json(
-      { error: "Failed to fetch balance" },
-      { status: 500 }
-    );
+  } catch (err: any) {
+    return handleError(err, 500);
   }
 }

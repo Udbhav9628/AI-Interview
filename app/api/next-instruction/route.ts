@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import OpenAI from "openai";
 import GPT3Tokenizer from "gpt3-tokenizer";
 import chalk from "chalk";
+import { handleError } from "@/lib/errorHandler";
 
 const MODEL = process.env.OPENAI_MODEL_NEXT_INSTRUCTION || "gpt-4o";
 
@@ -95,7 +96,7 @@ export async function POST(req: Request) {
     } = body;
 
     if (!googleId) {
-      return NextResponse.json({ error: "Missing googleId" }, { status: 400 });
+      return handleError("Missing googleId", 400);
     }
 
     const userRef = db.collection("users").doc(googleId);
@@ -108,10 +109,7 @@ export async function POST(req: Request) {
       .get();
 
     if (!docsSnap || docsSnap.docs.length === 0) {
-      return NextResponse.json(
-        { error: "no history in firebase" },
-        { status: 500 }
-      );
+      return handleError("no history in firebase", 500);
     }
 
     const docsChron = docsSnap.docs.slice().reverse();
@@ -280,18 +278,7 @@ export async function POST(req: Request) {
     );
 
     return NextResponse.json({ ok: true, instruction: json }, { status: 200 });
-  } catch (err: unknown) {
-    console.error(err);
-    if (err instanceof Error) {
-      return NextResponse.json(
-        {
-          error: err.message,
-          name: err.name,
-          stack: process.env.NODE_ENV === "development" ? err.stack : undefined,
-        },
-        { status: 500 }
-      );
-    }
-    return NextResponse.json({ error: String(err) }, { status: 500 });
+  } catch (err: any) {
+    return handleError(err, 500);
   }
 }

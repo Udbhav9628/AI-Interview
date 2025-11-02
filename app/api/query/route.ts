@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getEdgeVectorStore } from "@/lib/edgeVectorStore";
 import { getFirestore } from "firebase-admin/firestore";
 import { initializeApp, getApps, cert } from "firebase-admin/app";
+import { handleError } from "@/lib/errorHandler";
 
 export const runtime = "nodejs";
 
@@ -85,7 +86,6 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ results }, { status: 200 });
   } catch (err: any) {
-    console.error("Query error:", err);
-    return NextResponse.json({ error: err.message || err }, { status: 500 });
+    return handleError(err, 500);
   }
 }
