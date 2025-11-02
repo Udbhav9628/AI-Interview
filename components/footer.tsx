@@ -27,7 +27,7 @@ function Footer() {
                         Terms
                     </Link>
                     <Link
-                        href="/privacy"
+                        href="/privacy-policy"
                         className="text-sm text-muted-foreground hover:text-foreground"
                     >
                         Privacy

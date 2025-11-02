@@ -136,7 +136,7 @@ export default function OnboardingFlow() {
         <div className="flex flex-col items-center justify-center min-h-screen px-4 py-12 bg-white">
             <div className="w-full max-w-2xl">
                 <div className="mb-8 text-center">
-                    <h1 className="text-3xl font-bold tracking-tight text-black sm:text-4xl">AI Mock Interview</h1>
+                    <h1 className="text-3xl font-bold tracking-tight text-black sm:text-4xl">TechInterviewAI</h1>
                     <p className="mt-2 text-lg text-gray-600">Begin your personalized interview experience</p>
                 </div>
 

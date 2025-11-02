@@ -1,19 +1,15 @@
-import getAccessToken from "@/lib/accessToken";
-import cleanForTTS from "@/lib/cleanMarkdown";
 import {
+  openingPrompt,
   closingPrompt,
   detailedFeedbackPrompt,
-  openingPrompt,
 } from "@/lib/prompts";
 import OpenAI from "openai";
+import cleanForTTS from "@/lib/cleanMarkdown";
+import getAccessToken from "@/lib/accessToken";
+import { handleError } from "@/lib/errorHandler";
 
 export const runtime = "edge";
 const MODEL = process.env.OPENAI_MODEL_CHAT || "gpt-4o";
-
-// const openai = new OpenAI({
-//   apiKey: process.env.OPENROUTER_API_KEY,
-//   baseURL: process.env.OPENROUTER_API_BASE,
-// });
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
@@ -21,11 +17,8 @@ export async function POST(req: Request) {
   let body;
   try {
     body = await req.json();
-  } catch {
-    return new Response(JSON.stringify({ error: "Invalid JSON" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json" },
-    });
+  } catch (err: any) {
+    return handleError(err, 400);
   }
 
   const {
@@ -36,11 +29,6 @@ export async function POST(req: Request) {
     isLastInteraction,
   } = body;
   let prompt: any[] = [];
-
-  // console.log(
-  //   "userdata.instruction ===============================================",
-  //   userData.instruction
-  // );
 
   const systemPrompt = openingPrompt(userData);
   if (startingInterview) {
@@ -62,14 +50,9 @@ export async function POST(req: Request) {
   }
 
   if (!prompt || !Array.isArray(prompt)) {
-    return new Response(
-      JSON.stringify({
-        error: "Missing or invalid `prompt` (expected messages array)",
-      }),
-      {
-        status: 400,
-        headers: { "Content-Type": "application/json" },
-      }
+    return handleError(
+      "Missing or invalid `prompt` (expected messages array)",
+      400
     );
   }
 
@@ -88,10 +71,6 @@ export async function POST(req: Request) {
         try {
           sendSSE({ type: "status", message: "Starting chat completion..." });
 
-          // console.log(
-          //   "prompt =========================== ++++++++++++++ ++++++++++++++++++++++++++",
-          //   prompt
-          // );
           const chatStream = await openai.chat.completions.create({
             model: MODEL,
             messages: prompt,
@@ -347,10 +326,6 @@ export async function POST(req: Request) {
       },
     });
   } catch (err: any) {
-    console.error("Unexpected error in POST:", err);
-    return new Response(JSON.stringify({ error: "Internal server error" }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
+    return handleError(err, 500);
   }
 }

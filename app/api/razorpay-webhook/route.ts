@@ -1,3 +1,4 @@
+import { handleError } from "@/lib/errorHandler";
 import crypto from "crypto";
 import admin from "firebase-admin";
 
@@ -83,8 +84,8 @@ export async function POST(req: Request) {
         } else {
           console.warn(`⚠️ User ${userId} not found in users collection`);
         }
-      } catch (error) {
-        console.error(`❌ Error updating user balance for ${userId}:`, error);
+      } catch (err: any) {
+        return handleError(err, 500);
       }
     }
   }

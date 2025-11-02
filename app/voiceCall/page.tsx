@@ -729,7 +729,7 @@ ${code}
             if (callStatus === "connected") {
                 const message =
                     "⚠️ Warning: If you leave the interview now, you will:\n" +
-                    "• Lose your ₹10 credits\n" +
+                    "• Lose your $0.2 credits\n" +
                     "• Not receive any interview feedback\n" +
                     "• Have to start a new interview session\n\n" +
                     "Are you sure you want to leave?";

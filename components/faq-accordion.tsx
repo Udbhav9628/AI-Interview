@@ -30,7 +30,7 @@ export default function FaqAccordion() {
     {
       question: "Do you offer refunds?",
       answer:
-        "Yes, we offer a 7-day money-back guarantee for all paid plans. If you're not satisfied with our service, you can request a full refund within 7 days of your purchase.",
+        "We do not provide refunds for wallet top-ups. Once the amount is added to your wallet, it is non-refundable.\n\nHowever, if your payment goes through but the amount is not credited to your wallet, please contact us at support@aiinterview.dev. We will verify and process the refund immediately.",
     },
   ]
 
@@ -39,7 +39,7 @@ export default function FaqAccordion() {
       {faqs.map((faq, i) => (
         <AccordionItem key={i} value={`item-${i}`}>
           <AccordionTrigger className="text-left">{faq.question}</AccordionTrigger>
-          <AccordionContent>{faq.answer}</AccordionContent>
+          <AccordionContent className="whitespace-pre-line">{faq.answer}</AccordionContent>
         </AccordionItem>
       ))}
     </Accordion>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getFirestore } from "firebase-admin/firestore";
 import { initializeApp, cert, getApps } from "firebase-admin/app";
+import { handleError } from "@/lib/errorHandler";
 
 function parsePrivateKey(key: string) {
   return key.replace(/\\n/g, "\n");
@@ -19,12 +20,16 @@ if (!getApps().length) {
 const db = getFirestore();
 
 export async function GET(req: Request) {
-  const { searchParams } = new URL(req.url);
-  const googleId = searchParams.get("googleId");
-  if (!googleId) return NextResponse.json({ exists: false });
+  try {
+    const { searchParams } = new URL(req.url);
+    const googleId = searchParams.get("googleId");
+    if (!googleId) return NextResponse.json({ exists: false });
 
-  const user = await db.collection("users").doc(googleId).get();
-  const exists = user.exists;
+    const user = await db.collection("users").doc(googleId).get();
+    const exists = user.exists;
 
-  return NextResponse.json({ exists });
+    return NextResponse.json({ exists });
+  } catch (err: any) {
+    return handleError(err, 500);
+  }
 }

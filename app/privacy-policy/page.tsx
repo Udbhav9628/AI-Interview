@@ -39,7 +39,6 @@ export default async function PrivacyPolicy() {
                     <div className="mx-auto max-w-3xl space-y-6">
                         <div className="rounded-lg border bg-background p-6">
                             <h1 className="text-2xl font-bold">Privacy Policy</h1>
-                            <p className="mt-2 text-sm text-muted-foreground">Last updated: October 21, 2025</p>
                         </div>
 
                         <article className="space-y-6">

@@ -13,9 +13,9 @@ interface AddAmountModalProps {
     onOpenChange: (open: boolean) => void;
 }
 
-const PRESETS = [10, 25, 50, 100];
-const MIN_AMOUNT = 10;
-const MAX_AMOUNT = 500;
+const PRESETS = [0.5, 1, 2, 5];
+const MIN_AMOUNT = 0.2;
+const MAX_AMOUNT = 10;
 
 export default function AddAmountModal({ open, onOpenChange }: AddAmountModalProps) {
     const [amount, setAmount] = useState("");
@@ -37,8 +37,8 @@ export default function AddAmountModal({ open, onOpenChange }: AddAmountModalPro
         if (!value) return "";
         const num = Number(value);
         if (isNaN(num)) return "Enter a valid number";
-        if (num < MIN_AMOUNT) return `Minimum amount is ₹${MIN_AMOUNT}`;
-        if (num > MAX_AMOUNT) return `Maximum amount is ₹${MAX_AMOUNT}`;
+        if (num < MIN_AMOUNT) return `Minimum amount is $${MIN_AMOUNT}`;
+        if (num > MAX_AMOUNT) return `Maximum amount is $${MAX_AMOUNT}`;
         return "";
     };
 
@@ -116,7 +116,7 @@ export default function AddAmountModal({ open, onOpenChange }: AddAmountModalPro
                 <DialogHeader>
                     <div className="flex items-center justify-between gap-3">
                         <DialogTitle>Add Funds</DialogTitle>
-                        <div className="text-xs text-muted-foreground">Min ₹{MIN_AMOUNT} • Max ₹{MAX_AMOUNT}</div>
+                        <div className="text-xs text-muted-foreground">Min ${MIN_AMOUNT} • Max ${MAX_AMOUNT}</div>
                     </div>
                 </DialogHeader>
 
@@ -128,20 +128,20 @@ export default function AddAmountModal({ open, onOpenChange }: AddAmountModalPro
                                 type="button"
                                 onClick={() => choosePreset(p)}
                                 className="rounded-md border px-3 py-1 text-sm font-medium hover:bg-muted"
-                                aria-label={`Add ₹${p}`}
+                                aria-label={`Add $${p}`}
                             >
-                                ₹{p}
+                                ${p}
                             </button>
                         ))}
                     </div>
 
                     <label className="relative block">
-                        <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm text-muted-foreground">₹</div>
+                        <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm text-muted-foreground">$</div>
                         <Input
                             type="number"
                             min={MIN_AMOUNT}
                             max={MAX_AMOUNT}
-                            placeholder={`Enter amount (₹${MIN_AMOUNT} - ₹${MAX_AMOUNT})`}
+                            placeholder={`Enter amount ($${MIN_AMOUNT} - $${MAX_AMOUNT})`}
                             value={amount}
                             onChange={(e) => onChange(e.target.value)}
                             className="pl-8"
@@ -176,7 +176,7 @@ export default function AddAmountModal({ open, onOpenChange }: AddAmountModalPro
                             {loading && <Loader2 className="animate-spin h-5 w-5 mr-2" />}
                             {/* Keep button text width stable by using an inline-block with min-width */}
                             <span className="inline-block min-w-[8ch] text-center">
-                                {loading ? "Processing..." : `Add ₹${amount || ""}`}
+                                {loading ? "Processing..." : `Add $${amount || ""}`}
                             </span>
                         </Button>
                     </div>
