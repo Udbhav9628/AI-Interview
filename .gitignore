@@ -25,3 +25,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+# service account keys - never commit
+gcp.json
+*-sa*.json
+.DS_Store
+.vercel

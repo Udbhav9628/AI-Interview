@@ -6,17 +6,17 @@ import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 
 export const metadata: Metadata = {
-  title: "TechInterviewAI – aiinterview.dev | Master Tech Interviews with AI",
+  title: "TechInterviewAI | Master Tech Interviews with AI",
   description:
     "TechInterviewAI helps you master technical interviews through AI-powered mock sessions that test coding, theory, and system design — complete with instant feedback and progress insights.",
   generator: "TechInterviewAI",
-  metadataBase: new URL("https://aiinterview.dev"),
+  metadataBase: new URL("https://techinterview-ai.vercel.app"),
 
   openGraph: {
     title: "TechInterviewAI – Master Tech Interviews with AI",
     description:
       "Sharpen your interview skills with AI-powered mock interviews covering coding, algorithms, and system design. Practice smarter, not harder.",
-    url: "https://aiinterview.dev",
+    url: "https://techinterview-ai.vercel.app",
     siteName: "TechInterviewAI",
     images: [
       {
@@ -46,7 +46,7 @@ export const metadata: Metadata = {
 
   keywords: [
     "TechInterviewAI",
-    "aiinterview.dev",
+    "techinterview-ai",
     "AI interview practice",
     "mock interviews",
     "coding interview",
