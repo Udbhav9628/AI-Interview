@@ -3,6 +3,7 @@ import { upsertQnAToPinecone } from "@/lib/upsertPinecone";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { initializeApp, getApps, cert } from "firebase-admin/app";
 import { handleError } from "@/lib/errorHandler";
+import { getAuthUser, unauthorized } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -19,11 +20,15 @@ if (!getApps().length) {
 const db = getFirestore();
 
 export async function POST(req: NextRequest) {
+  const user = await getAuthUser(req);
+  if (!user) return unauthorized();
+  // Always use the signed-in user's id, never one from the request body.
+  const userId = user.id;
+
   try {
-    const { qna, metadata, userId } = (await req.json()) as {
+    const { qna, metadata } = (await req.json()) as {
       qna: { question: string; answer: string }[];
       metadata?: Record<string, any>;
-      userId: string;
     };
 
     if (!qna?.length || !userId) {

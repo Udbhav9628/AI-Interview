@@ -7,13 +7,46 @@ import OpenAI from "openai";
 import cleanForTTS from "@/lib/cleanMarkdown";
 import getAccessToken from "@/lib/accessToken";
 import { handleError } from "@/lib/errorHandler";
+import { getAuthUser, unauthorized } from "@/lib/auth";
 
 export const runtime = "edge";
 const MODEL = process.env.OPENAI_MODEL_CHAT || "gpt-4o";
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
+const MAX_MESSAGES = 200;
+const MAX_MESSAGE_CHARS = 20_000;
+const MAX_TOTAL_CHARS = 200_000;
+
+function sanitizeConversation(
+  input: unknown
+): Array<{ role: "assistant" | "user"; content: string }> {
+  if (!Array.isArray(input)) return [];
+  const cleaned = input
+    .filter(
+      (m: any) =>
+        (m?.role === "user" || m?.role === "assistant") &&
+        typeof m?.content === "string"
+    )
+    .map((m: any) => ({
+      role: m.role as "assistant" | "user",
+      content: m.content.slice(0, MAX_MESSAGE_CHARS),
+    }))
+    .slice(-MAX_MESSAGES);
+
+  // Keep the most recent messages within the total size budget.
+  let total = 0;
+  let start = cleaned.length;
+  while (start > 0 && total + cleaned[start - 1].content.length <= MAX_TOTAL_CHARS) {
+    total += cleaned[start - 1].content.length;
+    start--;
+  }
+  return cleaned.slice(start);
+}
+
 export async function POST(req: Request) {
+  if (!(await getAuthUser(req))) return unauthorized();
+
   let body;
   try {
     body = await req.json();
@@ -22,12 +55,17 @@ export async function POST(req: Request) {
   }
 
   const {
-    prompt: userResponses,
+    prompt: rawUserResponses,
     feedback,
     startingInterview,
     userData,
     isLastInteraction,
   } = body;
+  // The browser sends the interview conversation. Only accept plain
+  // user/assistant messages (never "system", which would let a caller replace
+  // the interviewer instructions and use the API as a free general chatbot),
+  // and cap their number and size to bound cost.
+  const userResponses = sanitizeConversation(rawUserResponses);
   let prompt: any[] = [];
 
   const systemPrompt = openingPrompt(userData);

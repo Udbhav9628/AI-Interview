@@ -2,6 +2,7 @@ import { initializeApp, cert, getApps } from "firebase-admin/app";
 import { NextResponse } from "next/server";
 import { getFirestore } from "firebase-admin/firestore";
 import { handleError } from "@/lib/errorHandler";
+import { getAuthUser, unauthorized } from "@/lib/auth";
 
 function parsePrivateKey(key: string) {
   return key.replace(/\\n/g, "\n");
@@ -20,12 +21,19 @@ if (!getApps().length) {
 const db = getFirestore();
 
 export async function POST(req: Request) {
-  const body = await req.json();
-  const { googleId, email, ...rest } = body;
+  const user = await getAuthUser(req);
+  if (!user) return unauthorized();
+  // Always use the signed-in user's id; googleId/email in the body are ignored.
+  const googleId = user.id;
 
-  if (!googleId) {
-    return handleError("Google ID is required.", 400);
-  }
+  const body = await req.json();
+  // Only these fields may be set by the client. Anything else (e.g. balance)
+  // is ignored so users cannot give themselves credits.
+  const rest = Object.fromEntries(
+    ["technology", "targetCompany", "experienceLevel", "interviewFocus"]
+      .filter((k) => body[k] !== undefined)
+      .map((k) => [k, body[k]])
+  );
 
   const userDoc = await db.collection("users").doc(googleId).get();
   if (userDoc.exists) {
@@ -41,23 +49,23 @@ export async function POST(req: Request) {
       .collection("users")
       .doc(googleId)
       .set({
+        ...rest,
         googleId,
-        email,
+        email: user.email ?? null,
+        name: user.name ?? body.name ?? null,
+        image: user.image ?? body.image ?? null,
         balance: 30, //New user get Rs30
         createdAt: new Date(),
-        ...rest,
       });
     return NextResponse.json({ success: true, created: true });
   }
 }
 
 export async function GET(req: Request) {
-  const { searchParams } = new URL(req.url);
-  const googleId = searchParams.get("googleId");
-
-  if (!googleId) {
-    return handleError("Google ID is required.", 400);
-  }
+  const user = await getAuthUser(req);
+  if (!user) return unauthorized();
+  // Users can only read their own profile; the googleId query param is ignored.
+  const googleId = user.id;
 
   try {
     const doc = await db.collection("users").doc(googleId).get();

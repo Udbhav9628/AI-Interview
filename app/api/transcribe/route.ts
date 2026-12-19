@@ -1,12 +1,15 @@
 import { handleError } from "@/lib/errorHandler";
 import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
+import { getAuthUser, unauthorized } from "@/lib/auth";
 
 export const runtime = "edge";
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 export async function POST(req: NextRequest) {
+  if (!(await getAuthUser(req))) return unauthorized();
+
   try {
     const formData = await req.formData();
     const audio = formData.get("audio") as File | null;

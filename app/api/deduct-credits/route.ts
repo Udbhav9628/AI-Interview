@@ -28,40 +28,44 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const COST = 10;
+
   try {
     const userRef = db.collection("users").doc(session.user.id);
-    const userDoc = await userRef.get();
 
-    if (!userDoc.exists) {
+    // Read and update in one transaction so two parallel requests can't both
+    // spend the same credits, and the balance can never go below zero.
+    const result = await db.runTransaction(async (tx) => {
+      const userDoc = await tx.get(userRef);
+      if (!userDoc.exists) return { status: 404 as const };
+
+      const currentBalance = Number(userDoc.data()?.balance || 0);
+      if (Number(currentBalance.toFixed(2)) < COST) {
+        return {
+          status: 402 as const,
+          balance: Number(currentBalance.toFixed(2)),
+        };
+      }
+
+      const newBalance = Number((currentBalance - COST).toFixed(2));
+      tx.update(userRef, { balance: newBalance, lastDeductionAt: new Date() });
+      return { status: 200 as const, balance: newBalance };
+    });
+
+    if (result.status === 404) {
       return handleError("User not found", 404);
     }
-
-    const userData = userDoc.data();
-    const currentBalance = userData?.balance || 0;
-
-    // Use toFixed to round to 2 decimals for comparison
-    if (Number(currentBalance.toFixed(2)) < 0.2) {
+    if (result.status === 402) {
       return NextResponse.json(
-        {
-          error: "Insufficient balance",
-          balance: Number(currentBalance.toFixed(2)),
-        },
+        { error: "Insufficient balance", balance: result.balance },
         { status: 402 }
       );
     }
 
-    const newBalance = Number((currentBalance - 10).toFixed(2));
-
-    // Update user balance
-    await userRef.update({
-      balance: newBalance,
-      lastDeductionAt: new Date(),
-    });
-
     return NextResponse.json({
       success: true,
-      balance: newBalance,
-      deducted: 10,
+      balance: result.balance,
+      deducted: COST,
     });
   } catch (err: any) {
     return handleError(err, 500);

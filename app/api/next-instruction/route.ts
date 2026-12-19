@@ -1,21 +1,20 @@
-import { nextInterviewInstructionPrompt } from "@/lib/prompts";
-import { initializeApp, cert, getApps } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
-import { NextResponse } from "next/server";
-import OpenAI from "openai";
-import GPT3Tokenizer from "gpt3-tokenizer";
-import chalk from "chalk";
-import { handleError } from "@/lib/errorHandler";
+import { getAuthUser, unauthorized } from '@/lib/auth';
+import { handleError } from '@/lib/errorHandler';
+import { nextInterviewInstructionPrompt } from '@/lib/prompts';
+import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+import GPT3Tokenizer from 'gpt3-tokenizer';
+import { NextResponse } from 'next/server';
+import OpenAI from 'openai';
 
-const MODEL = process.env.OPENAI_MODEL_NEXT_INSTRUCTION || "gpt-4o";
+const MODEL = process.env.OPENAI_MODEL_NEXT_INSTRUCTION || 'gpt-4o';
 
 const TPM_LIMIT = Number(process.env.OPENAI_TPM_LIMIT) || 30000;
-const ESTIMATED_OUTPUT_TOKENS =
-  Number(process.env.ESTIMATED_OUTPUT_TOKENS) || 3000;
+const ESTIMATED_OUTPUT_TOKENS = Number(process.env.ESTIMATED_OUTPUT_TOKENS) || 3000;
 const SAFETY_MARGIN_TOKENS = 500;
 
 function parsePrivateKey(key: string) {
-  return key.replace(/\\n/g, "\n");
+  return key.replace(/\\n/g, '\n');
 }
 
 if (!getApps().length) {
@@ -23,30 +22,25 @@ if (!getApps().length) {
     credential: cert({
       projectId: process.env.FIREBASE_PROJECT_ID!,
       clientEmail: process.env.FIREBASE_CLIENT_EMAIL!,
-      privateKey: parsePrivateKey(process.env.FIREBASE_PRIVATE_KEY || ""),
+      privateKey: parsePrivateKey(process.env.FIREBASE_PRIVATE_KEY || ''),
     }),
   });
 }
 
 const db = getFirestore();
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-const tokenizer = new GPT3Tokenizer({ type: "gpt3" });
+const tokenizer = new GPT3Tokenizer({ type: 'gpt3' });
 
 function countTokens(text: string): number {
   return tokenizer.encode(text).bpe.length;
 }
 
-function countTokensForMessages(
-  messages: Array<{ role: string; content: string }>
-) {
-  return messages.reduce(
-    (acc, m) => acc + countTokens(`${m.role}: ${m.content}`),
-    0
-  );
+function countTokensForMessages(messages: Array<{ role: string; content: string }>) {
+  return messages.reduce((acc, m) => acc + countTokens(`${m.role}: ${m.content}`), 0);
 }
 
 function trimMessagesToTokenLimitKeepEnd(
-  messages: Array<{ role: "assistant" | "user"; content: string }>,
+  messages: Array<{ role: 'assistant' | 'user'; content: string }>,
   maxTokens: number
 ) {
   let running = 0;
@@ -63,29 +57,28 @@ function trimMessagesToTokenLimitKeepEnd(
 
 function normalizeFullConversation(
   input: any
-): Array<{ role: "assistant" | "user"; content: string }> {
+): Array<{ role: 'assistant' | 'user'; content: string }> {
   if (!Array.isArray(input)) return [];
   return input
-    .map((m) => ({
-      role:
-        m?.role === "assistant"
-          ? "assistant"
-          : m?.role === "user"
-          ? "user"
-          : undefined,
-      content: typeof m?.content === "string" ? m.content : "",
+    .map(m => ({
+      role: m?.role === 'assistant' ? 'assistant' : m?.role === 'user' ? 'user' : undefined,
+      content: typeof m?.content === 'string' ? m.content : '',
     }))
-    .filter((m) => m.role && m.content) as Array<{
-    role: "assistant" | "user";
+    .filter(m => m.role && m.content) as Array<{
+    role: 'assistant' | 'user';
     content: string;
   }>;
 }
 
 export async function POST(req: Request) {
+  const user = await getAuthUser(req);
+  if (!user) return unauthorized();
+  // Always use the signed-in user's id, never one from the request body.
+  const googleId = user.id;
+
   try {
     const body = await req.json();
     const {
-      googleId,
       userName,
       technology,
       experienceYears,
@@ -96,31 +89,31 @@ export async function POST(req: Request) {
     } = body;
 
     if (!googleId) {
-      return handleError("Missing googleId", 400);
+      return handleError('Missing googleId', 400);
     }
 
-    const userRef = db.collection("users").doc(googleId);
+    const userRef = db.collection('users').doc(googleId);
 
     const docsSnap = await db
-      .collection("user_qna")
-      .where("userId", "==", googleId)
-      .orderBy("createdAt", "desc")
+      .collection('user_qna')
+      .where('userId', '==', googleId)
+      .orderBy('createdAt', 'desc')
       .limit(200)
       .get();
 
     if (!docsSnap || docsSnap.docs.length === 0) {
-      return handleError("no history in firebase", 500);
+      return handleError('no history in firebase', 500);
     }
 
     const docsChron = docsSnap.docs.slice().reverse();
-    const conversationHistory = docsChron.flatMap((doc) => {
+    const conversationHistory = docsChron.flatMap(doc => {
       const data = doc.data() as Record<string, any>;
-      const items: Array<{ role: "assistant" | "user"; content: string }> = [];
-      if (data.question && typeof data.question === "string") {
-        items.push({ role: "assistant", content: data.question });
+      const items: Array<{ role: 'assistant' | 'user'; content: string }> = [];
+      if (data.question && typeof data.question === 'string') {
+        items.push({ role: 'assistant', content: data.question });
       }
-      if (data.answer && typeof data.answer === "string") {
-        items.push({ role: "user", content: data.answer });
+      if (data.answer && typeof data.answer === 'string') {
+        items.push({ role: 'user', content: data.answer });
       }
       return items;
     });
@@ -141,11 +134,7 @@ export async function POST(req: Request) {
     const fcTokens = countTokensForMessages(fc);
 
     let allowedForConversationHistory =
-      TPM_LIMIT -
-      sysBaseTokens -
-      fcTokens -
-      ESTIMATED_OUTPUT_TOKENS -
-      SAFETY_MARGIN_TOKENS;
+      TPM_LIMIT - sysBaseTokens - fcTokens - ESTIMATED_OUTPUT_TOKENS - SAFETY_MARGIN_TOKENS;
 
     if (allowedForConversationHistory < 0) {
       allowedForConversationHistory = 0;
@@ -153,7 +142,7 @@ export async function POST(req: Request) {
 
     if (allowedForConversationHistory === 0) {
       console.warn(
-        "No token budget available for stored conversationHistory; it will be excluded."
+        'No token budget available for stored conversationHistory; it will be excluded.'
       );
     }
 
@@ -175,7 +164,7 @@ export async function POST(req: Request) {
     const sysTokens = countTokens(sys);
 
     const trimmedConvTokens = countTokensForMessages(
-      trimmedConversationHistory.map((m) => ({
+      trimmedConversationHistory.map(m => ({
         role: m.role,
         content: m.content,
       }))
@@ -189,11 +178,11 @@ export async function POST(req: Request) {
     );
 
     const messages: Array<{
-      role: "system" | "assistant" | "user";
+      role: 'system' | 'assistant' | 'user';
       content: string;
-    }> = [{ role: "system", content: sys }];
+    }> = [{ role: 'system', content: sys }];
 
-    console.log("Token debug:", {
+    console.log('Token debug:', {
       TPM_LIMIT,
       sysBaseTokens,
       sysTokens,
@@ -209,10 +198,10 @@ export async function POST(req: Request) {
       messages,
       temperature: 0.0,
       max_tokens: maxTokensForResponse,
-      response_format: { type: "json_object" },
+      response_format: { type: 'json_object' },
     });
 
-    const raw = completion.choices[0]?.message?.content?.trim() || "";
+    const raw = completion.choices[0]?.message?.content?.trim() || '';
 
     let json: any = null;
     function tryParse(s: string) {
@@ -227,22 +216,22 @@ export async function POST(req: Request) {
 
     if (!json) {
       const cleaned = raw
-        .replace(/^[\s\S]*?```(?:json)?\s*/, "")
-        .replace(/\s*```[\s\S]*$/m, "")
-        .replace(/^[\s\S]*?:\s*/m, "")
+        .replace(/^[\s\S]*?```(?:json)?\s*/, '')
+        .replace(/\s*```[\s\S]*$/m, '')
+        .replace(/^[\s\S]*?:\s*/m, '')
         .trim();
       json = tryParse(cleaned);
     }
 
     if (!json) {
-      const firstBrace = raw.indexOf("{");
+      const firstBrace = raw.indexOf('{');
       if (firstBrace !== -1) {
         let depth = 0;
         let endIdx = -1;
         for (let i = firstBrace; i < raw.length; i++) {
           const ch = raw[i];
-          if (ch === "{") depth++;
-          else if (ch === "}") {
+          if (ch === '{') depth++;
+          else if (ch === '}') {
             depth--;
             if (depth === 0) {
               endIdx = i;
@@ -258,10 +247,10 @@ export async function POST(req: Request) {
     }
 
     if (!json) {
-      console.error("JSON parse failed. Raw model output:", raw);
+      console.error('JSON parse failed. Raw model output:', raw);
       return NextResponse.json(
         {
-          error: "Model did not return valid JSON",
+          error: 'Model did not return valid JSON',
           raw,
         },
         { status: 422 }
@@ -272,7 +261,7 @@ export async function POST(req: Request) {
       {
         nextInterviewInstruction: json,
         lastInstructionAt: new Date(),
-        instructionVersion: "v1",
+        instructionVersion: 'v1',
       },
       { merge: true }
     );

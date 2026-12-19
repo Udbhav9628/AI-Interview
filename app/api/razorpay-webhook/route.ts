@@ -57,36 +57,46 @@ export async function POST(req: Request) {
       currency: payment.currency,
       email: payment.email,
       status: payment.status,
-      userId: userId,
+      userId: userId ?? null,
       createdAt: admin.firestore.Timestamp.fromMillis(
         payment.created_at * 1000
       ),
     };
 
-    await db.collection("payments").doc(payment.id).set(record);
+    // Razorpay can deliver the same webhook more than once (retries). Record
+    // the payment and credit the wallet in one transaction, and only if this
+    // payment id has not been processed before, so a payment is credited once.
+    try {
+      const paymentRef = db.collection("payments").doc(payment.id);
+      const outcome = await db.runTransaction(async (tx) => {
+        const existing = await tx.get(paymentRef);
+        if (existing.exists) return "duplicate";
 
-    if (userId) {
-      try {
-        const userRef = db.collection("users").doc(userId);
-        const userDoc = await userRef.get();
+        const userRef = userId ? db.collection("users").doc(userId) : null;
+        const userDoc = userRef ? await tx.get(userRef) : null;
 
-        if (userDoc.exists) {
-          const userData = userDoc.data();
-          const currentBalance = userData?.balance || 0;
-          const newBalance = currentBalance + amountInDollars;
+        tx.set(paymentRef, record);
 
-          await userRef.update({
-            balance: newBalance,
-            lastPaymentAt: admin.firestore.Timestamp.fromMillis(
-              payment.created_at * 1000
-            ),
-          });
-        } else {
-          console.warn(`⚠️ User ${userId} not found in users collection`);
-        }
-      } catch (err: any) {
-        return handleError(err, 500);
+        if (!userRef || !userDoc) return "no-user-id";
+        if (!userDoc.exists) return "user-not-found";
+
+        const currentBalance = userDoc.data()?.balance || 0;
+        tx.update(userRef, {
+          balance: currentBalance + amountInDollars,
+          lastPaymentAt: admin.firestore.Timestamp.fromMillis(
+            payment.created_at * 1000
+          ),
+        });
+        return "credited";
+      });
+
+      if (outcome === "duplicate") {
+        console.info(`Webhook for payment ${payment.id} already processed; skipped.`);
+      } else if (outcome === "user-not-found") {
+        console.warn(`⚠️ User ${userId} not found in users collection`);
       }
+    } catch (err: any) {
+      return handleError(err, 500);
     }
   }
 
